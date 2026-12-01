@@ -1,45 +1,30 @@
-import { ScrollView, View } from "react-native";
+/**
+ * Guides — who to talk to, and what each is for.
+ *
+ * Each guide is a short editorial block rather than a card: the name in the
+ * serif, one sentence on what they do, and what to bring them. The whole block
+ * opens the conversation. "Working it out" is said here plainly, because it's
+ * the thing a general chatbot can't do and people won't guess it exists.
+ */
+
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { GUIDES, type GuideId } from "@kinextion/ai-core";
 
-import {
-  TAB_BAR_CLEARANCE,
-  AuroraBackdrop,
-  Badge,
-  Card,
-  PressCard,
-  ScreenHeader,
-  SectionTitle,
-  Txt,
-} from "../../components/ui";
-import { color, radius, space, tint } from "../../theme";
+import { TAB_BAR_CLEARANCE, Divider, Label, ScreenHeader, Txt } from "../../components/ui";
+import { color, guideColor as GUIDE_COLOR, space } from "../../theme";
 
 /** What each guide is for, in the user's language rather than the brand's. */
-const GUIDE_DETAIL: Record<
-  GuideId,
-  { icon: keyof typeof Ionicons.glyphMap; blurb: string; goodFor: string[] }
-> = {
+const GUIDE_DETAIL: Record<GuideId, { blurb: string; bring: string[] }> = {
   altheo: {
-    icon: "flash",
-    blurb:
-      "Reads your numbers and builds the plan around your actual week — then changes it when the week changes.",
-    goodFor: [
-      "Training & recovery",
-      "Nutrition that's realistic",
-      "Resizing a habit that keeps slipping",
-    ],
+    blurb: "Plans around your actual week, and changes the plan when the week changes.",
+    bring: ["A back, knee or shoulder that keeps bothering you", "Training and recovery", "A habit that keeps slipping"],
   },
   kairo: {
-    icon: "water",
-    blurb: "Notices what you don't say. Meets you where you are, without rushing you anywhere.",
-    goodFor: [
-      "Stress and overwhelm",
-      "Why consistency keeps breaking",
-      "Thinking out loud, safely",
-    ],
+    blurb: "Listens first. Helps you notice what's underneath, without rushing you.",
+    bring: ["Sleep that won't settle", "Stress, overwhelm, low weeks", "Why consistency keeps breaking"],
   },
 };
 
@@ -48,119 +33,76 @@ export default function GuidesScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
-      <AuroraBackdrop accent={color.purple} />
       <ScrollView
-        contentContainerStyle={{
-          padding: space.xl,
-          paddingBottom: TAB_BAR_CLEARANCE,
-        }}
+        contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space.xxl, paddingBottom: TAB_BAR_CLEARANCE }}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader title="Your guides" subtitle="Two voices. One system that remembers you." />
+        <ScreenHeader title="Guides" subtitle="Two voices. One memory of you." />
 
-        <View style={{ gap: space.lg }}>
+        <View style={{ marginTop: space.lg }}>
           {(Object.keys(GUIDE_DETAIL) as GuideId[]).map((id, i) => {
             const g = GUIDES[id];
             const d = GUIDE_DETAIL[id];
             return (
-              <Animated.View key={id} entering={FadeInDown.duration(450).delay(i * 90)}>
-                <PressCard accent={g.color} onPress={() => router.push(`/chat/${id}` as never)}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: space.md,
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 52,
-                        height: 52,
-                        borderRadius: radius.md,
-                        backgroundColor: tint(g.color, 0.14),
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Ionicons name={d.icon} size={26} color={g.color} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Txt variant="title" c={g.color}>
-                        {g.name}
-                      </Txt>
-                      <Txt variant="small" c={color.textMuted}>
-                        {g.role}
-                      </Txt>
-                    </View>
-                    <Ionicons name="chevron-forward" size={20} color={color.textFaint} />
+              <View key={id}>
+                {i > 0 ? <Divider /> : null}
+                <Pressable
+                  onPress={() => router.push(`/chat/${id}` as never)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Talk to ${g.name}. ${g.role}.`}
+                  style={({ pressed }) => [{ paddingVertical: space.xxl, gap: space.md }, pressed && { opacity: 0.6 }]}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: GUIDE_COLOR[id] }} />
+                    <Txt variant="title" style={{ flex: 1 }}>
+                      {g.name}
+                    </Txt>
+                    <Ionicons name="chevron-forward" size={18} color={color.textFaint} />
                   </View>
-
-                  <Txt variant="body" c={color.textMuted} style={{ marginTop: space.lg }}>
-                    {d.blurb}
+                  <Txt variant="small" c={color.textMuted}>
+                    {g.role}
                   </Txt>
-
-                  <View style={{ marginTop: space.lg, gap: space.sm }}>
-                    {d.goodFor.map((item) => (
-                      <View
-                        key={item}
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: space.sm,
-                        }}
-                      >
-                        <View
-                          style={{
-                            width: 4,
-                            height: 4,
-                            borderRadius: 2,
-                            backgroundColor: g.color,
-                          }}
-                        />
-                        <Txt variant="small" c={color.textMuted}>
-                          {item}
-                        </Txt>
-                      </View>
+                  <Txt variant="body">{d.blurb}</Txt>
+                  <View style={{ gap: space.xs, marginTop: space.xs }}>
+                    <Txt variant="small" c={color.textMuted}>
+                      Bring them
+                    </Txt>
+                    {d.bring.map((item) => (
+                      <Txt key={item} variant="body" c={color.textMuted}>
+                        {item}
+                      </Txt>
                     ))}
                   </View>
-                </PressCard>
-              </Animated.View>
+                </Pressable>
+              </View>
             );
           })}
         </View>
 
-        <SectionTitle>Good to know</SectionTitle>
-        <Card>
-          <View
-            style={{
-              flexDirection: "row",
-              gap: space.md,
-              marginBottom: space.lg,
-            }}
-          >
-            <Ionicons name="lock-closed-outline" size={17} color={color.teal} />
-            <View style={{ flex: 1 }}>
-              <Txt variant="bodyStrong">Your conversations are yours</Txt>
-              <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
-                Both guides see the context you choose to share in Profile. Nothing is posted to
-                your pod.
-              </Txt>
-            </View>
+        <Divider />
+        <View style={{ marginTop: space.xxl, gap: space.xl }}>
+          <View style={{ gap: space.xs }}>
+            <Label>Working it out</Label>
+            <Txt variant="body" c={color.textMuted}>
+              Bring either guide something that keeps happening. They&apos;ll look at what they already know about your
+              days, ask a question or two, suggest one change to try for a week, and check back.
+            </Txt>
           </View>
-          <View style={{ flexDirection: "row", gap: space.md }}>
-            <Ionicons name="medkit-outline" size={17} color={color.red} />
-            <View style={{ flex: 1 }}>
-              <Txt variant="bodyStrong">Not a substitute for care</Txt>
-              <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
-                Neither guide is a doctor or a therapist. If something is serious, they will say so
-                and point you to real support.
-              </Txt>
-            </View>
+          <View style={{ gap: space.xs }}>
+            <Label>Not a substitute for care</Label>
+            <Txt variant="body" c={color.textMuted}>
+              Neither guide is a doctor or a therapist. If something sounds serious, they&apos;ll say so and point you to
+              someone who can help.
+            </Txt>
           </View>
-        </Card>
-
-        <View style={{ alignItems: "center", marginTop: space.xl }}>
-          <Badge label="Powered by Claude" accent={color.textFaint} />
+          <View style={{ gap: space.xs }}>
+            <Label>What they see</Label>
+            <Txt variant="body" c={color.textMuted}>
+              Your habits, check-ins, connected apps and what you&apos;ve told them, as set in You. Replies are written by
+              Claude, an AI model made by Anthropic, which receives the context each reply uses. Nothing you
+              say here is shared with your community.
+            </Txt>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

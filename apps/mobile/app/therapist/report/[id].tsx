@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
-import { AuroraBackdrop, Button, Card, SectionTitle, Txt } from "../../../components/ui";
+import { Button, Card, SectionTitle, Txt } from "../../../components/ui";
 import { useApi } from "../../../hooks/useApi";
 import type { TherapistReport, TherapistReportSummary } from "../../../services";
 import { color, space } from "../../../theme";
@@ -90,7 +90,6 @@ export default function TherapistReportScreen() {
     <>
       {header}
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
-        <AuroraBackdrop accent={color.purple} />
         <ScrollView
           contentContainerStyle={{
             padding: space.xl,

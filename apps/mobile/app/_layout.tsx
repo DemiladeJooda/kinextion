@@ -13,9 +13,20 @@ import { HabitReminderSync } from "../components/HabitReminderSync";
 import { tokenCache } from "../lib/clerk-token-cache";
 import { useApi } from "../hooks/useApi";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { AuroraBackdrop, BrandMark, Txt } from "../components/ui";
-import { color, space } from "../theme";
+import { BrandMark, Txt } from "../components/ui";
+import { color, radius, space, tint } from "../theme";
 import { WidgetSync } from "../lib/widget";
+// Per-weight imports, so only the four weights in use are bundled (not all 14).
+import { useFonts } from "expo-font";
+import { Newsreader_300Light } from "@expo-google-fonts/newsreader/300Light";
+import { Newsreader_400Regular } from "@expo-google-fonts/newsreader/400Regular";
+import { Newsreader_400Regular_Italic } from "@expo-google-fonts/newsreader/400Regular_Italic";
+import { Newsreader_500Medium } from "@expo-google-fonts/newsreader/500Medium";
+import * as SplashScreen from "expo-splash-screen";
+
+// Hold the native splash until the serif is in, so titles never reflow from
+// the system font into Newsreader on first paint.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const CLERK_PUBLISHABLE_KEY =
   process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
@@ -114,7 +125,6 @@ function BootScreen() {
         justifyContent: "center",
       }}
     >
-      <AuroraBackdrop accent={color.green} />
       <Animated.View
         entering={FadeIn.duration(400)}
         style={{ alignItems: "center", gap: space.lg }}
@@ -133,11 +143,26 @@ export default function RootLayout() {
    * native config has to allow rotation for that to be possible at all, so the
    * default is pinned here rather than in app.json.
    */
+  const [fontsLoaded, fontError] = useFonts({
+    Newsreader_300Light,
+    Newsreader_400Regular,
+    Newsreader_400Regular_Italic,
+    Newsreader_500Medium,
+  });
+  const ready = fontsLoaded || !!fontError;
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
   useEffect(() => {
     void ScreenOrientation.lockAsync(
       ScreenOrientation.OrientationLock.PORTRAIT_UP,
     ).catch(() => {});
   }, []);
+
+  // A font that fails to load falls back to the system face rather than
+  // keeping someone on the splash screen.
+  if (!ready) return null;
 
   return (
     <SessionProvider>
@@ -155,7 +180,7 @@ export default function RootLayout() {
                 // Defaults for every screen that turns its header on.
                 headerStyle: { backgroundColor: color.bg },
                 headerTintColor: color.text,
-                headerTitleStyle: { fontWeight: "700", fontSize: 17 },
+                headerTitleStyle: { fontWeight: "600", fontSize: 17 },
                 headerShadowVisible: false,
                 headerBackTitle: "Back",
               }}
@@ -319,13 +344,11 @@ function DemoBadge() {
           marginTop: 2,
           paddingHorizontal: space.sm,
           paddingVertical: 2,
-          borderRadius: 999,
-          backgroundColor: "rgba(245,158,11,0.16)",
-          borderWidth: 1,
-          borderColor: "rgba(245,158,11,0.4)",
+          borderRadius: radius.sm,
+          backgroundColor: tint(color.amber, 0.16),
         }}
       >
-        <Txt variant="label" c={color.amber} style={{ fontSize: 9 }}>
+        <Txt variant="mono" c={color.amber}>
           Demo
         </Txt>
       </View>

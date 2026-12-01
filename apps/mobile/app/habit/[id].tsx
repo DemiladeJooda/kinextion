@@ -1,4 +1,3 @@
-import { activityFor } from "@kinextion/shared";
 /**
  * Edit a habit, or retire it.
  *
@@ -8,6 +7,10 @@ import { activityFor } from "@kinextion/shared";
  * the therapist report's view of that period with it. Archiving removes the
  * habit from today and from the score's denominator, and leaves the past
  * exactly as it was.
+ *
+ * Composition: the habit name in the serif, its numbers and calendar on the
+ * page, then the plan to change, then where it connects, then retiring. No
+ * cards; hairlines and space divide the sections.
  */
 
 import { useState } from "react";
@@ -22,7 +25,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
-import type { DisplayFields, PolishedField } from "@kinextion/shared";
+import { WELLNESS_LABELS, activityFor, type DisplayFields, type PolishedField } from "@kinextion/shared";
 import { HabitProgress } from "../../components/ProgressCards";
 import { HabitConnections } from "../../components/HabitConnections";
 import {
@@ -30,15 +33,7 @@ import {
   toCreateInput,
   type HabitFormValues,
 } from "../../components/HabitForm";
-import {
-  AuroraBackdrop,
-  Button,
-  Card,
-  PressCard,
-  EmptyState,
-  ScreenHeader,
-  Txt,
-} from "../../components/ui";
+import { Divider, EmptyState, Row, Txt } from "../../components/ui";
 import { useAppState } from "../../lib/store";
 import { categoryColor, color, space } from "../../theme";
 
@@ -76,13 +71,14 @@ export default function EditHabitScreen() {
       : null,
   );
   const activity = habit ? activityFor(habit.name) : null;
+  const note = habit ? introFor(habit) : null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const header = (
     <Stack.Screen
       options={{
-        title: "Edit habit",
+        title: "",
         headerStyle: { backgroundColor: color.bg },
         headerShadowVisible: false,
         headerTintColor: color.text,
@@ -98,7 +94,7 @@ export default function EditHabitScreen() {
         edges={["bottom"]}
       >
         {header}
-        <View style={{ padding: space.xl }}>
+        <View style={{ padding: space.gutter }}>
           <EmptyState
             icon="help-circle-outline"
             title="Habit not found"
@@ -151,7 +147,6 @@ export default function EditHabitScreen() {
       edges={["bottom"]}
     >
       {header}
-      <AuroraBackdrop accent={categoryColor[habit.category]} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -159,49 +154,57 @@ export default function EditHabitScreen() {
       >
         <ScrollView
           contentContainerStyle={{
-            padding: space.xl,
-            paddingBottom: space.xxxl,
+            paddingHorizontal: space.gutter,
+            paddingTop: space.md,
+            paddingBottom: space.section,
           }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <ScreenHeader
-            title={habit.name}
-            subtitle={habitSummary(habit, showStreaks)}
-          />
-
-          {activity ? (
-            <Button
-              label="See yourself doing this"
-              icon="person-circle-outline"
-              variant="secondary"
-              accent={color.teal}
-              style={{ marginBottom: space.lg }}
-              onPress={() => router.push(`/avatar?activity=${activity.id}` as never)}
-            />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: categoryColor[habit.category] }} />
+            <Txt variant="label" c={color.textMuted}>
+              {WELLNESS_LABELS[habit.category]}
+            </Txt>
+          </View>
+          <Txt variant="display" accessibilityRole="header" style={{ marginTop: space.sm }}>
+            {habit.name}
+          </Txt>
+          {note ? (
+            <Txt variant="body" c={color.textMuted} style={{ marginTop: space.sm }}>
+              {note}
+            </Txt>
           ) : null}
 
-          <View style={{ marginBottom: space.lg }}>
+          <View style={{ marginTop: space.xxxl }}>
             <HabitProgress habit={habit} showStreaks={showStreaks} />
           </View>
 
-          {/* Your real curve so far, and a few ways it could go from here. */}
-          <PressCard
-            onPress={() => router.push(`/simulate?habit=${habit.id}` as never)}
-            accent={categoryColor[habit.category]}
-            style={{ padding: space.lg, marginBottom: space.xxl }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-              <Ionicons name="git-branch-outline" size={20} color={categoryColor[habit.category]} />
-              <View style={{ flex: 1 }}>
-                <Txt variant="bodyStrong">Where this could go</Txt>
-                <Txt variant="small" c={color.textMuted}>
-                  Your days so far, and when it might start to feel automatic.
-                </Txt>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={color.textFaint} />
-            </View>
-          </PressCard>
+          <View style={{ marginTop: space.xxxl }}>
+            <Divider />
+            {/* Your real curve so far, and a few ways it could go from here. */}
+            <Row
+              title="Where this could go"
+              detail="Your days so far, and when it might start to feel automatic"
+              onPress={() => router.push(`/simulate?habit=${habit.id}` as never)}
+            />
+            {activity ? (
+              <Row
+                title="See yourself doing this"
+                detail="Your avatar, doing it"
+                onPress={() => router.push(`/avatar?activity=${activity.id}` as never)}
+              />
+            ) : null}
+          </View>
+
+          <View style={{ marginTop: space.section, marginBottom: space.xxxl }}>
+            <Txt variant="title" accessibilityRole="header">
+              Change the plan
+            </Txt>
+            <Txt variant="body" c={color.textMuted} style={{ marginTop: space.sm }}>
+              Shrink it until it&apos;s easy. That&apos;s usually the fix. Changes never reset its history.
+            </Txt>
+          </View>
 
           <HabitForm
             readings={readingsOf(habit)}
@@ -216,43 +219,19 @@ export default function EditHabitScreen() {
           <HabitConnections
             habitId={habit.id}
             autoLog={habit.autoLog}
-            accent={categoryColor[habit.category]}
             onAutoLog={(next) => editHabit(habit.id, { autoLog: next })}
           />
 
-          <Card style={{ marginTop: space.xxl }}>
-            <View
-              style={{
-                flexDirection: "row",
-                gap: space.md,
-                marginBottom: space.lg,
-              }}
-            >
-              <Ionicons
-                name="archive-outline"
-                size={18}
-                color={color.textMuted}
-              />
-              <View style={{ flex: 1 }}>
-                <Txt variant="bodyStrong">Done with this one?</Txt>
-                <Txt
-                  variant="small"
-                  c={color.textMuted}
-                  style={{ marginTop: 3 }}
-                >
-                  Retiring keeps every log you&apos;ve made — it just stops
-                  asking you about it.
-                </Txt>
-              </View>
-            </View>
-            <Button
-              label="Retire habit"
-              variant="secondary"
-              accent={color.red}
-              icon="archive-outline"
+          <View style={{ marginTop: space.section }}>
+            <Divider />
+            <Row
+              title="Retire this habit"
+              detail="Keeps every log you've made. It just stops asking you about it."
+              trailing={<Ionicons name="archive-outline" size={18} color={color.textMuted} />}
               onPress={onArchive}
+              divider={false}
             />
-          </Card>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -260,30 +239,12 @@ export default function EditHabitScreen() {
 }
 
 /**
- * "Best 23 · 18 of 22 this month" rather than a bare streak: the month count
- * never drops to zero after one bad day, so it's the number that keeps
- * someone going when the streak just reset.
+ * One line under the name, only when there's something the numbers don't
+ * say yet: a habit with nothing logged.
  */
-function habitSummary(
-  habit: {
-    streak: number;
-    bestStreak: number;
-    streakUnit: "day" | "week";
-    month: { kept: number; due: number };
-  },
-  showStreaks = true,
-): string {
-  const unit = habit.streakUnit === "week" ? "week" : "day";
-  const parts: string[] = [];
-  if (showStreaks && habit.streak > 0)
-    parts.push(`${habit.streak}-${unit} streak`);
-  if (showStreaks && habit.bestStreak > habit.streak)
-    parts.push(`best ${habit.bestStreak}`);
-  if (habit.month.due > 0)
-    parts.push(`${habit.month.kept} of ${habit.month.due} this month`);
-  return parts.length
-    ? `${parts.join(" · ")}. Changes won't reset it.`
-    : "Shrink it until it's easy. That's usually the fix.";
+function introFor(habit: { month: { kept: number; due: number }; consistency: number | null }): string | null {
+  if (habit.month.due === 0 && habit.consistency === null) return "Nothing logged yet. The first day can be the tiny version.";
+  return null;
 }
 
 /** The AI's reading of each field it tidied, with the text it came from. */

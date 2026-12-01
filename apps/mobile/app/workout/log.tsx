@@ -18,7 +18,6 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
 import {
-  AuroraBackdrop,
   Button,
   Card,
   Chip,
@@ -124,7 +123,6 @@ export default function LogWorkoutScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.green} />
 
       <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.xl }}>
         {workoutLogged ? (

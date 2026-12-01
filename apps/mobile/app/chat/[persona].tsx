@@ -1,19 +1,21 @@
+/**
+ * A conversation with a guide.
+ *
+ * Composition (docs/design-system.md, Guides: "someone who knows my week"):
+ * the guide's words sit on the page like a letter, not in a bubble; yours sit
+ * to the right on a quiet surface. The opening line is in the serif. What the
+ * guide did in the app shows as a plain line with its Undo. The guide's colour
+ * appears once, as the dot by their name; nothing else is tinted by it.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  TextInput,
-  View,
-} from "react-native";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../../lib/auth";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import Animated, { FadeIn, FadeInDown, Layout } from "react-native-reanimated";
+import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { GUIDES, getGreeting, resolveGuideId, DEFAULT_GUIDE } from "@kinextion/ai-core";
 import { createSentenceSplitter } from "@kinextion/shared";
 import * as SecureStore from "expo-secure-store";
@@ -21,10 +23,10 @@ import * as SecureStore from "expo-secure-store";
 import { ChatError, streamChat, type ChatAction, type ChatTurn } from "../../lib/api";
 import { useApi } from "../../hooks/useApi";
 import { useAppState } from "../../lib/store";
-import { AuroraBackdrop, Chip, Txt, TypingDots } from "../../components/ui";
+import { Divider, TextLink, Txt, TypingDots } from "../../components/ui";
 import { VoiceDock, type VoiceState } from "../../components/VoiceDock";
 import { createSpeaker, useListener, voiceSupported, type Speaker } from "../../lib/voice";
-import { color, radius, space, tint, type } from "../../theme";
+import { color, guideColor, radius, space, type } from "../../theme";
 
 interface Message {
   id: string;
@@ -71,7 +73,7 @@ export default function ChatScreen() {
     intro?: string;
   }>();
   const guideId = resolveGuideId(persona) ?? DEFAULT_GUIDE;
-  const guide = GUIDES[guideId];
+  const guide = { ...GUIDES[guideId], color: guideColor[guideId] };
 
   const [messages, setMessages] = useState<Message[]>(() => [
     {
@@ -378,40 +380,30 @@ export default function ChatScreen() {
   const showOpeners = messages.length === 1 && !sending;
   const openers = useMemo(() => OPENERS[guideId] ?? [], [guideId]);
 
+  const status =
+    voiceState === "listening" ? "Listening" : voiceState === "speaking" ? "Speaking" : sending ? "Thinking" : guide.role;
+
   return (
     <>
       <Stack.Screen
         options={{
           headerStyle: { backgroundColor: color.bg },
-          headerTintColor: guide.color,
+          headerShadowVisible: false,
+          headerTintColor: color.text,
           headerTitle: () => (
-            <View style={{ alignItems: "center" }}>
+            <View style={{ alignItems: "center" }} accessible accessibilityLabel={`${guide.name}, ${status}`}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <View
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: 4,
-                    backgroundColor: guide.color,
-                  }}
-                />
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: guide.color }} />
                 <Txt variant="bodyStrong">{guide.name}</Txt>
               </View>
-              <Txt variant="small" c={color.textFaint} style={{ fontSize: 11, lineHeight: 14 }}>
-                {voiceState === "listening"
-                  ? "listening…"
-                  : voiceState === "speaking"
-                    ? "speaking…"
-                    : sending
-                      ? "thinking…"
-                      : guide.role}
+              <Txt variant="small" c={color.textMuted} style={{ fontSize: 12, lineHeight: 15 }}>
+                {status}
               </Txt>
             </View>
           ),
         }}
       />
       <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: color.bg }}>
-        <AuroraBackdrop accent={guide.color} />
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -421,41 +413,43 @@ export default function ChatScreen() {
             ref={listRef}
             data={messages}
             keyExtractor={(m) => m.id}
-            contentContainerStyle={{
-              padding: space.lg,
-              paddingBottom: space.sm,
-            }}
+            contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space.xl, paddingBottom: space.lg }}
             onContentSizeChange={scrollToEnd}
             keyboardDismissMode="interactive"
             renderItem={({ item, index }) => (
-              <Bubble
+              <MessageView
                 message={item}
-                guideColor={guide.color}
-                guideName={guide.name}
+                opening={item.id === "greeting"}
                 streaming={sending && index === messages.length - 1 && !item.content}
                 onRetry={item.error ? retry : undefined}
                 onUndo={(a) => undo(item.id, a)}
               />
             )}
+            ListFooterComponent={
+              showOpeners && openers.length > 0 ? (
+                <Animated.View entering={FadeIn.duration(400).delay(200)} style={{ marginTop: space.xxl }}>
+                  <Txt variant="label" c={color.textMuted} style={{ marginBottom: space.sm }}>
+                    Or start with
+                  </Txt>
+                  <Divider />
+                  {openers.map((o) => (
+                    <View key={o}>
+                      <Pressable
+                        onPress={() => void send(o)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [{ paddingVertical: space.md, minHeight: 48, justifyContent: "center" }, pressed && { opacity: 0.55 }]}
+                      >
+                        <Txt variant="body" c={color.textMuted}>
+                          {o}
+                        </Txt>
+                      </Pressable>
+                      <Divider />
+                    </View>
+                  ))}
+                </Animated.View>
+              ) : undefined
+            }
           />
-
-          {showOpeners && openers.length > 0 ? (
-            <Animated.View entering={FadeIn.duration(400)}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{
-                  paddingHorizontal: space.lg,
-                  paddingBottom: space.md,
-                  gap: space.sm,
-                }}
-              >
-                {openers.map((o) => (
-                  <Chip key={o} label={o} accent={guide.color} selected onPress={() => send(o)} />
-                ))}
-              </ScrollView>
-            </Animated.View>
-          ) : null}
 
           {mode === "voice" ? (
             <VoiceDock
@@ -482,12 +476,7 @@ export default function ChatScreen() {
               onStop={() => abortRef.current?.abort()}
               onVoice={canListen ? () => switchMode("voice") : undefined}
               sending={sending}
-              accent={guide.color}
-              placeholder={
-                guideId === "altheo"
-                  ? "Ask about training, sleep, or today's plan…"
-                  : "Say what's actually on your mind…"
-              }
+              placeholder={guideId === "altheo" ? "Ask about training, sleep, or today's plan" : "Say what's actually on your mind"}
             />
           )}
         </KeyboardAvoidingView>
@@ -496,7 +485,7 @@ export default function ChatScreen() {
   );
 }
 
-// ─── Message bubble ───────────────────────────────────────────────────────────
+// ─── Messages ─────────────────────────────────────────────────────────────────
 /**
  * Guides sometimes answer in light markdown. Show **bold** as bold and
  * "- item" as a bullet rather than printing the symbols.
@@ -505,7 +494,7 @@ function renderInline(text: string) {
   const lines = text.replace(/^\s*[-*]\s+/gm, "• ");
   return lines.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
     part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
-      <Txt key={i} variant="bodyStrong">
+      <Txt key={i} variant="bodyStrong" style={{ fontSize: 17, lineHeight: 26 }}>
         {part.slice(2, -2)}
       </Txt>
     ) : (
@@ -514,173 +503,107 @@ function renderInline(text: string) {
   );
 }
 
-function Bubble({
+function MessageView({
   message,
-  guideColor,
-  guideName,
+  opening,
   streaming,
   onRetry,
   onUndo,
 }: {
   message: Message;
-  guideColor: string;
-  guideName: string;
+  /** The greeting: set in the serif, like the first line of a letter. */
+  opening: boolean;
   streaming: boolean;
   onRetry?: () => void;
   onUndo: (action: ShownAction) => void;
 }) {
-  const isUser = message.role === "user";
-  const accent = message.error ? color.red : guideColor;
+  if (message.role === "user") {
+    return (
+      <Animated.View
+        entering={FadeIn.duration(200)}
+        layout={LinearTransition.duration(200)}
+        style={{ alignSelf: "flex-end", maxWidth: "84%", marginBottom: space.xl }}
+      >
+        <View style={{ backgroundColor: color.surfaceAlt, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md }}>
+          <Txt variant="body">{message.content}</Txt>
+        </View>
+      </Animated.View>
+    );
+  }
 
   return (
-    <Animated.View
-      entering={FadeInDown.duration(260).springify().damping(18)}
-      layout={Layout.springify().damping(20)}
-      style={{
-        alignSelf: isUser ? "flex-end" : "flex-start",
-        maxWidth: "88%",
-        marginBottom: space.md,
-      }}
-    >
-      {!isUser ? (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            marginBottom: 5,
-          }}
-        >
-          <View
-            style={{
-              width: 18,
-              height: 18,
-              borderRadius: 9,
-              backgroundColor: tint(accent, 0.16),
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Txt variant="mono" c={accent} style={{ fontSize: 9 }}>
-              {message.error ? "!" : guideName[0]}
-            </Txt>
-          </View>
-          <Txt variant="label" c={accent}>
-            {message.error ? "Couldn't send" : guideName}
-          </Txt>
+    <Animated.View entering={FadeIn.duration(320)} layout={LinearTransition.duration(200)} style={{ marginBottom: space.xxl }}>
+      {message.error ? (
+        <Txt variant="label" c={color.red} style={{ marginBottom: space.xs }}>
+          Couldn&apos;t send
+        </Txt>
+      ) : null}
+
+      {streaming ? (
+        <View style={{ paddingVertical: space.sm }}>
+          <TypingDots accent={color.textMuted} />
+        </View>
+      ) : opening ? (
+        <Txt variant="title" style={{ fontSize: 24, lineHeight: 31 }}>
+          {message.content}
+        </Txt>
+      ) : (
+        <Txt variant="body" c={message.error ? color.textMuted : color.text} style={{ fontSize: 17, lineHeight: 26 }}>
+          {renderInline(message.content)}
+        </Txt>
+      )}
+
+      {message.actions?.length ? (
+        <View style={{ marginTop: space.lg }}>
+          {message.actions.map((a) => (
+            <ActionLine key={a.id} action={a} onUndo={() => onUndo(a)} />
+          ))}
         </View>
       ) : null}
 
-      <View
-        style={{
-          backgroundColor: isUser ? tint(guideColor, 0.14) : color.surface,
-          borderWidth: 1,
-          borderColor: isUser
-            ? tint(guideColor, 0.26)
-            : message.error
-              ? tint(color.red, 0.3)
-              : color.border,
-          borderRadius: radius.lg,
-          borderTopRightRadius: isUser ? 5 : radius.lg,
-          borderTopLeftRadius: isUser ? radius.lg : 5,
-          paddingHorizontal: space.lg,
-          paddingVertical: space.md,
-        }}
-      >
-        {streaming ? (
-          <View style={{ paddingVertical: 5 }}>
-            <TypingDots accent={accent} />
-          </View>
-        ) : (
-          <Txt variant="body" c={message.error ? color.textMuted : color.text}>
-            {renderInline(message.content)}
-          </Txt>
-        )}
-      </View>
-
-      {message.actions?.map((a) => (
-        <ActionCard key={a.id} action={a} accent={guideColor} onUndo={() => onUndo(a)} />
-      ))}
-
       {onRetry ? (
-        <Pressable
-          onPress={onRetry}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-            marginTop: space.sm,
-            alignSelf: "flex-start",
-          }}
-        >
-          <Ionicons name="refresh" size={13} color={color.textMuted} />
-          <Txt variant="small" c={color.textMuted}>
-            Try again
-          </Txt>
-        </Pressable>
+        <View style={{ alignSelf: "flex-start", marginTop: space.sm }}>
+          <TextLink label="Try again" onPress={onRetry} />
+        </View>
       ) : null}
     </Animated.View>
   );
 }
 
-// ─── Action card ──────────────────────────────────────────────────────────────
-/** "Added: Push-ups" — what the guide just did in the app, with its Undo. */
-function ActionCard({
-  action,
-  accent,
-  onUndo,
-}: {
-  action: ShownAction;
-  accent: string;
-  onUndo: () => void;
-}) {
+// ─── What the guide did ───────────────────────────────────────────────────────
+/**
+ * "Added: Push-ups" — what the guide just did in the app, with its Undo. A
+ * line on the page with a hairline above: a record, not a card. Green tick,
+ * because green means done.
+ */
+function ActionLine({ action, onUndo }: { action: ShownAction; onUndo: () => void }) {
   return (
-    <Animated.View
-      entering={FadeInDown.duration(240)}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.md,
-        marginTop: space.sm,
-        paddingHorizontal: space.md,
-        paddingVertical: space.sm,
-        borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: action.undone ? color.border : tint(accent, 0.3),
-        backgroundColor: action.undone ? "transparent" : tint(accent, 0.08),
-        opacity: action.undone ? 0.6 : 1,
-      }}
-    >
-      <Ionicons
-        name={action.undone ? "arrow-undo" : "checkmark-circle"}
-        size={18}
-        color={action.undone ? color.textFaint : accent}
-      />
-      <View style={{ flex: 1 }}>
-        <Txt
-          variant="bodyStrong"
-          c={action.undone ? color.textMuted : color.text}
-          style={{ textDecorationLine: action.undone ? "line-through" : "none" }}
-        >
-          {action.title}
-        </Txt>
-        {action.detail && !action.undone ? (
+    <Animated.View entering={FadeIn.duration(240)}>
+      <Divider />
+      <View
+        style={{ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md, opacity: action.undone ? 0.6 : 1 }}
+        accessible
+        accessibilityLabel={`${action.title}${action.detail ? `. ${action.detail}` : ""}${action.undone ? ". Undone" : ""}`}
+      >
+        <Ionicons name={action.undone ? "arrow-undo-outline" : "checkmark"} size={18} color={action.undone ? color.textFaint : color.green} />
+        <View style={{ flex: 1 }}>
+          <Txt variant="bodyStrong" c={action.undone ? color.textMuted : color.text} style={{ textDecorationLine: action.undone ? "line-through" : "none" }}>
+            {action.title}
+          </Txt>
+          {action.detail && !action.undone ? (
+            <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
+              {action.detail}
+            </Txt>
+          ) : null}
+        </View>
+        {action.undo && !action.undone ? (
+          <TextLink label="Undo" onPress={onUndo} />
+        ) : action.undone ? (
           <Txt variant="small" c={color.textMuted}>
-            {action.detail}
+            Undone
           </Txt>
         ) : null}
       </View>
-      {action.undo && !action.undone ? (
-        <Pressable onPress={onUndo} hitSlop={10}>
-          <Txt variant="small" c={accent}>
-            Undo
-          </Txt>
-        </Pressable>
-      ) : action.undone ? (
-        <Txt variant="small" c={color.textFaint}>
-          Undone
-        </Txt>
-      ) : null}
     </Animated.View>
   );
 }
@@ -693,7 +616,6 @@ function Composer({
   onStop,
   onVoice,
   sending,
-  accent,
   placeholder,
 }: {
   value: string;
@@ -703,11 +625,9 @@ function Composer({
   /** Switch back to talking. */
   onVoice?: () => void;
   sending: boolean;
-  accent: string;
   placeholder: string;
 }) {
   const canSend = value.trim().length > 0 && !sending;
-  const [focused, setFocused] = useState(false);
 
   return (
     <View
@@ -715,27 +635,22 @@ function Composer({
         flexDirection: "row",
         alignItems: "flex-end",
         gap: space.sm,
-        padding: space.md,
+        paddingHorizontal: space.lg,
+        paddingVertical: space.md,
         borderTopWidth: 1,
         borderTopColor: color.border,
-        backgroundColor: "rgba(14,21,36,0.92)",
+        backgroundColor: color.bg,
       }}
     >
       {onVoice ? (
         <Pressable
           onPress={onVoice}
           hitSlop={8}
+          accessibilityRole="button"
           accessibilityLabel="Talk instead"
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "rgba(255,255,255,0.05)",
-          }}
+          style={({ pressed }) => [{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }, pressed && { opacity: 0.5 }]}
         >
-          <Ionicons name="mic-outline" size={20} color={color.textMuted} />
+          <Ionicons name="mic-outline" size={22} color={color.textMuted} />
         </Pressable>
       ) : null}
       <TextInput
@@ -746,17 +661,14 @@ function Composer({
         multiline
         maxLength={2000}
         editable={!sending}
-        selectionColor={accent}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        selectionColor={color.text}
+        accessibilityLabel="Message"
         style={[
           type.body,
           {
             flex: 1,
-            backgroundColor: color.bg,
-            borderRadius: 22,
-            borderWidth: 1,
-            borderColor: focused ? tint(accent, 0.5) : color.border,
+            backgroundColor: color.surface,
+            borderRadius: radius.xl,
             paddingHorizontal: space.lg,
             paddingTop: 11,
             paddingBottom: 11,
@@ -771,24 +683,21 @@ function Composer({
           sending ? onStop() : onSend();
         }}
         disabled={!canSend && !sending}
-        style={{
-          width: 44,
-          height: 44,
-          borderRadius: 22,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: sending
-            ? tint(color.red, 0.16)
-            : canSend
-              ? accent
-              : "rgba(255,255,255,0.05)",
-        }}
+        accessibilityRole="button"
+        accessibilityLabel={sending ? "Stop" : "Send"}
+        style={({ pressed }) => [
+          {
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: canSend ? color.ink : color.surfaceAlt,
+          },
+          pressed && { opacity: 0.7 },
+        ]}
       >
-        <Ionicons
-          name={sending ? "stop" : "arrow-up"}
-          size={20}
-          color={sending ? color.red : canSend ? color.bg : color.textFaint}
-        />
+        <Ionicons name={sending ? "stop" : "arrow-up"} size={20} color={canSend ? color.onInk : sending ? color.text : color.textFaint} />
       </Pressable>
     </View>
   );

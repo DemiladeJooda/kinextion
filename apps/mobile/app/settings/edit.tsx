@@ -28,7 +28,6 @@ import {
 } from "@kinextion/shared";
 
 import {
-  AuroraBackdrop,
   Button,
   Card,
   Chip,
@@ -157,7 +156,6 @@ export default function EditProfileScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.green} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}

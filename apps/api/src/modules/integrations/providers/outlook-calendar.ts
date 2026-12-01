@@ -10,7 +10,7 @@
  * zone first and asks Graph to render times in it.
  */
 
-import type { OAuthTokens, ProviderAdapter, WearableMetricInput } from "./types.js";
+import type { AgendaEvent, OAuthTokens, ProviderAdapter, WearableMetricInput } from "./types.js";
 import { deriveRhythm, rhythmWindow, type CalendarEvent } from "./calendar-rhythm.js";
 
 const CLIENT_ID = process.env.MICROSOFT_CLIENT_ID;
@@ -124,8 +124,9 @@ export const outlookCalendar: ProviderAdapter = {
     url.searchParams.set("endDateTime", to.toISOString());
     url.searchParams.set("$top", "250");
     url.searchParams.set("$orderby", "start/dateTime");
-    // Ask for only the fields rhythm needs. Titles and attendees are never
-    // requested, so they never reach this process at all.
+    // Ask for only the fields rhythm needs. Titles are requested only by
+    // fetchAgenda, live and with the user's separate permission; attendees
+    // never are.
     url.searchParams.set("$select", "start,end,isAllDay,isCancelled,showAs");
 
     const res = await fetch(url.toString(), {
@@ -151,5 +152,32 @@ export const outlookCalendar: ProviderAdapter = {
       .filter((e) => e.allDay || (e.start && e.end));
 
     return deriveRhythm(events, "outlook_calendar");
+  },
+
+  async fetchAgenda(accessToken, from, to, timeZone): Promise<AgendaEvent[]> {
+    const url = new URL("https://graph.microsoft.com/v1.0/me/calendarView");
+    url.searchParams.set("startDateTime", from.toISOString());
+    url.searchParams.set("endDateTime", to.toISOString());
+    url.searchParams.set("$top", "40");
+    url.searchParams.set("$orderby", "start/dateTime");
+    // Subject and times only. Attendees, location and body are never requested.
+    url.searchParams.set("$select", "subject,start,end,isAllDay,isCancelled");
+
+    const res = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}`, Prefer: `outlook.timezone="${timeZone}"` },
+    });
+    if (!res.ok) throw new Error(`Outlook calendar agenda failed (${res.status})`);
+    const body = (await res.json()) as { value?: Array<GraphEvent & { subject?: string }> };
+
+    return (body.value ?? [])
+      .filter((e) => !e.isCancelled)
+      .map((e) => ({
+        title: e.subject?.trim() || "Busy",
+        // Graph omits the offset; the Prefer header already made it local.
+        start: e.start?.dateTime ?? "",
+        end: e.end?.dateTime ?? "",
+        allDay: Boolean(e.isAllDay),
+      }))
+      .filter((e) => e.start);
   },
 };

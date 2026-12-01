@@ -11,17 +11,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import Animated, { FadeIn, FadeInDown, FadeInUp, LinearTransition, ZoomIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeInUp, LinearTransition } from "react-native-reanimated";
 import type { SessionTurn } from "@kinextion/shared";
 
 import { Button, Txt } from "../ui";
 import { useApi } from "../../hooks/useApi";
-import { color, radius, space, tint, type } from "../../theme";
-import { AnswerDock, LiveOrb, useGuideVoice, type StagePhase } from "./voice-stage";
+import { color, font, guideColor, space, tint, type } from "../../theme";
+import { AnswerDock, GuideName, LiveOrb, useGuideVoice, type StagePhase } from "./voice-stage";
 
-const COLORS = [color.purple, "#3B82F6"] as const;
+const ACCENT = guideColor.kairo;
 
 /** If the connection drops, the conversation keeps going rather than stopping dead. */
 const OFFLINE_QUESTIONS = [
@@ -138,15 +137,17 @@ export function WhySession({
   };
 
   if (finished) {
+    const landed = coreWhy && !concern;
     return (
-      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space.xl, justifyContent: "center" }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <Ladder rungs={ladder} />
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space.gutter, paddingVertical: space.xxl }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={{ flex: 1, justifyContent: "center" }}>
+          <Ladder rungs={ladder} settled />
 
-        {coreWhy && !concern ? (
-          <Animated.View entering={ZoomIn.duration(650).delay(300)} style={{ marginTop: space.lg }}>
-            <LinearGradient colors={[tint(color.purple, 0.32), tint(color.green, 0.14)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: radius.xl, padding: space.xl, borderWidth: 1, borderColor: tint(color.purple, 0.45) }}>
-              <Txt variant="label" c={color.purple} style={{ marginBottom: space.sm }}>
-                WHY THIS MATTERS
+          {landed ? (
+            <Animated.View entering={FadeIn.duration(800).delay(300)} style={{ marginTop: space.xxxl }}>
+              <View style={{ width: 24, height: 2, backgroundColor: ACCENT, marginBottom: space.lg }} />
+              <Txt variant="label" c={color.textMuted}>
+                Why this matters
               </Txt>
               {editing ? (
                 <TextInput
@@ -155,45 +156,50 @@ export function WhySession({
                   multiline
                   autoFocus
                   maxLength={140}
-                  style={[type.title, { color: color.text, padding: 0 }]}
+                  selectionColor={color.text}
+                  accessibilityLabel="Why this matters, in your words"
+                  style={[type.display, { color: color.text, padding: 0, marginTop: space.sm, borderBottomWidth: 1, borderBottomColor: color.borderStrong }]}
                 />
               ) : (
-                <Txt variant="title">{coreWhy}</Txt>
+                <Txt variant="display" style={{ marginTop: space.sm }}>
+                  {coreWhy}
+                </Txt>
               )}
-            </LinearGradient>
+            </Animated.View>
+          ) : null}
+
+          <Animated.View entering={FadeIn.delay(700)}>
+            <Txt variant="body" c={color.textMuted} style={{ marginTop: space.xl }}>
+              {line}
+            </Txt>
           </Animated.View>
-        ) : null}
+        </View>
 
-        <Animated.View entering={FadeIn.delay(600)}>
-          <Txt variant="body" c={color.textMuted} style={{ marginTop: space.xl }}>
-            {line}
-          </Txt>
-        </Animated.View>
-
-        <Animated.View entering={FadeInUp.delay(900)} style={{ gap: space.sm, marginTop: space.xxl }}>
-          <Button label={coreWhy && !concern ? (editing ? "Yes, that's it" : "That's it") : "Keep going"} accent={color.purple} onPress={finish} />
-          {coreWhy && !concern && !editing ? <Button label="Let me say it better" variant="ghost" accent={color.purple} onPress={() => setEditing(true)} /> : null}
+        <Animated.View entering={FadeInUp.delay(1000)} style={{ gap: space.xs, paddingTop: space.xxxl }}>
+          <Button label={landed ? (editing ? "Yes, that's it" : "That's it") : "Keep going"} onPress={finish} />
+          {landed && !editing ? <Button label="Let me say it better" variant="ghost" accent={color.textMuted} onPress={() => setEditing(true)} /> : null}
         </Animated.View>
       </ScrollView>
     );
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, padding: space.xl }}>
-      <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-        <Pressable onPress={finish} hitSlop={12}>
-          <Txt variant="small" c={color.textFaint}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, paddingHorizontal: space.gutter, paddingBottom: space.lg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: space.md }}>
+        <GuideName name="Kairo" accent={ACCENT} />
+        <Pressable onPress={finish} hitSlop={12} accessibilityRole="button" style={({ pressed }) => [pressed && { opacity: 0.5 }]}>
+          <Txt variant="small" c={color.textMuted}>
             Skip for now
           </Txt>
         </Pressable>
       </View>
 
-      <LiveOrb phase={phase} volume={listener.volume} colors={COLORS} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Kairo"} />
+      <LiveOrb phase={phase} volume={listener.volume} accent={ACCENT} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Kairo"} />
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {line ? (
-          <Animated.View key={line} entering={FadeInDown.duration(500)}>
-            <Txt variant="heading" style={{ textAlign: "center", fontWeight: "600", lineHeight: 29 }}>
+          <Animated.View key={line} entering={FadeIn.duration(600)}>
+            <Txt variant="title" style={{ textAlign: "center" }} accessibilityRole="header">
               {line}
             </Txt>
           </Animated.View>
@@ -202,35 +208,42 @@ export function WhySession({
         <Ladder rungs={ladder} />
       </ScrollView>
 
-      <AnswerDock phase={phase} canListen={canListen} partial={listener.partial} error={listener.error} accent={color.purple} onSend={typed} placeholder="Say it however it comes out" />
+      <AnswerDock phase={phase} canListen={canListen} partial={listener.partial} error={listener.error} onSend={typed} placeholder="Say it however it comes out" />
     </KeyboardAvoidingView>
   );
 }
 
-/** What they've said so far, climbing toward the real reason. Newest on top. */
-function Ladder({ rungs }: { rungs: string[] }) {
+/**
+ * What they've said so far, climbing toward the real reason. Newest on top,
+ * in the serif; older answers recede. Joined by a thin line in Kairo's colour.
+ */
+function Ladder({ rungs, settled }: { rungs: string[]; settled?: boolean }) {
   const newestFirst = [...rungs].reverse();
 
   return (
-    <View style={{ alignItems: "center" }}>
+    <View style={{ alignItems: settled ? "flex-start" : "center" }} accessible accessibilityLabel={`What you've said so far: ${rungs.join(", then ")}`}>
       {newestFirst.map((rung, i) => (
-        <Animated.View key={rung + (rungs.length - i)} layout={LinearTransition.springify().damping(18)} entering={FadeInDown.duration(500)} style={{ alignItems: "center" }}>
-          {i > 0 ? <View style={{ width: 2, height: 14, backgroundColor: tint(color.purple, 0.45) }} /> : null}
-          <View
+        <Animated.View
+          key={rung + (rungs.length - i)}
+          layout={LinearTransition.springify().damping(24)}
+          entering={FadeInDown.duration(500)}
+          style={{ alignItems: settled ? "flex-start" : "center" }}
+        >
+          {i > 0 ? <View style={{ width: 1, height: 16, backgroundColor: tint(ACCENT, 0.5), marginLeft: settled ? space.xs : 0, marginVertical: space.xs }} /> : null}
+          <Txt
+            variant="body"
+            c={i === 0 ? color.text : color.textMuted}
+            numberOfLines={2}
             style={{
-              paddingHorizontal: space.lg,
-              paddingVertical: space.sm,
-              borderRadius: radius.pill,
-              backgroundColor: i === 0 ? tint(color.purple, 0.28) : tint(color.purple, 0.09),
-              borderWidth: 1,
-              borderColor: i === 0 ? tint(color.purple, 0.6) : tint(color.purple, 0.2),
-              opacity: 1 - Math.min(0.45, i * 0.14),
+              textAlign: settled ? "left" : "center",
+              fontFamily: i === 0 ? font.serifItalic : undefined,
+              fontSize: i === 0 ? 19 : 15,
+              lineHeight: i === 0 ? 25 : 21,
+              opacity: 1 - Math.min(0.5, i * 0.15),
             }}
           >
-            <Txt variant="small" c={color.text} numberOfLines={2} style={{ textAlign: "center", fontWeight: i === 0 ? "600" : "400" }}>
-              {rung}
-            </Txt>
-          </View>
+            {rung}
+          </Txt>
         </Animated.View>
       ))}
     </View>

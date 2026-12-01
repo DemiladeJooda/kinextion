@@ -47,7 +47,7 @@ import {
   type SimRun,
 } from "@kinextion/shared";
 
-import { AuroraBackdrop, Card, Chip, Label, ScreenHeader, Txt } from "../components/ui";
+import { Card, Chip, Label, ScreenHeader, Txt } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useAppState, type Habit } from "../lib/store";
 import { color, radius, space, tint } from "../theme";
@@ -236,7 +236,6 @@ export default function SimulateScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={PATH_COLORS[selected]} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl, gap: space.lg }}

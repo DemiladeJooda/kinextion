@@ -14,8 +14,7 @@ import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import type { CommunityDetail, CommunityGoalView, CommunityHistoryView } from "@kinextion/shared";
 import { Ionicons } from "@expo/vector-icons";
 
-import {
-  AuroraBackdrop,
+import {
   BackButton,
   SkeletonCard,
   Card,
@@ -83,7 +82,6 @@ export default function GroupScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
-      <AuroraBackdrop accent={color.teal} />
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}
         showsVerticalScrollIndicator={false}

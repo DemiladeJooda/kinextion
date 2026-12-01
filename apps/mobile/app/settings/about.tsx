@@ -17,7 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
 import type { UserBackground } from "@kinextion/shared";
 
-import { AuroraBackdrop, Button, Card, Field, Notice, ScreenHeader, Txt } from "../../components/ui";
+import { Button, Card, Field, Notice, ScreenHeader, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { color, space } from "../../theme";
 
@@ -97,7 +97,6 @@ export default function AboutYouScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.blue} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView
           contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

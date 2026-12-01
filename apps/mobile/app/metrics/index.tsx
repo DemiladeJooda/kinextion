@@ -24,7 +24,6 @@ import { METRIC_META } from "@kinextion/shared";
 
 import { MetricChart, type MetricPoint } from "../../components/MetricChart";
 import {
-  AuroraBackdrop,
   Button,
   Card,
   Chip,
@@ -211,7 +210,6 @@ export default function MetricsScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.teal} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

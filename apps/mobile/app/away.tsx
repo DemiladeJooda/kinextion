@@ -20,7 +20,7 @@ import * as Haptics from "expo-haptics";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { addDays, today } from "@kinextion/shared";
 
-import { AuroraBackdrop, Button, Card, Chip, Label, Notice, ScreenHeader, Txt } from "../components/ui";
+import { Button, Card, Chip, Label, Notice, ScreenHeader, Txt } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { useAppState } from "../lib/store";
 import type { AwayReason, RemoteAway, RestartedHabit } from "../services";
@@ -109,7 +109,6 @@ export default function AwayScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
       {header}
-      <AuroraBackdrop accent={color.blue} />
       <ScrollView contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl, gap: space.lg }}>
         {away === undefined ? null : restarted ? (
           // ── Back: does each cue still fit? ───────────────────────────────

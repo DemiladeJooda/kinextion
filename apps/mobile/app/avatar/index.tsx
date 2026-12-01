@@ -13,7 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, withDelay } from "react-native-reanimated";
 import { AVATAR_ACTIVITIES, AVATAR_MOODS, type AvatarMoodId } from "@kinextion/shared";
 
-import { AuroraBackdrop, Button, Card, Chip, Label, Notice, Txt } from "../../components/ui";
+import { Button, Card, Chip, Label, Notice, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { deleteAvatar, imageIfExists, loadManifest, readImage, saveImage, type AvatarManifest } from "../../lib/avatar";
 import { color, radius, space, tint } from "../../theme";
@@ -116,7 +116,6 @@ export default function AvatarScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
         {header}
-        <AuroraBackdrop accent={color.teal} />
         <View style={{ flex: 1, justifyContent: "center", padding: space.xl, gap: space.lg }}>
           <Txt variant="display">See yourself doing it.</Txt>
           <Txt variant="body" c={color.textMuted} style={{ fontSize: 17, lineHeight: 25 }}>
@@ -137,7 +136,6 @@ export default function AvatarScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
       {header}
-      <AuroraBackdrop accent={color.teal} />
 
       <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.xl, paddingBottom: space.xxxl }} showsVerticalScrollIndicator={false}>
         <View style={{ height: stageHeight, borderRadius: radius.xl, overflow: "hidden", backgroundColor: color.surface }}>

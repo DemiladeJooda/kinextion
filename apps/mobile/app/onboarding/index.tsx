@@ -5,6 +5,11 @@
  * decide what to try. It only asks what it needs to actually help today, and
  * each question says why it's there. Everything else (your days, your home,
  * whether you see a therapist) comes later, one at a time. See GetToKnowCard.
+ *
+ * Composition (docs/design-system.md, Onboarding: "understood, not
+ * processed"): one question per screen, set in the serif, on the page. Answers
+ * are rows, not cards. A chapter name instead of a progress bar, because
+ * "Why it matters" tells you more than 60%.
  */
 
 import { useState } from "react";
@@ -13,7 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeIn, FadeInDown, FadeInRight } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import {
   FOCUS_AREAS,
   HELP_STYLES,
@@ -24,15 +29,16 @@ import {
   type HelpStyleId,
 } from "@kinextion/shared";
 
-import { AuroraBackdrop, Button, Notice, PressCard, Txt } from "../../components/ui";
+import { BrandMark, Button, Divider, Notice, Txt } from "../../components/ui";
 import { JourneyPath } from "../../components/JourneyPath";
 import { WhySession, type WhyOutcome } from "../../components/onboarding/WhySession";
 import { HabitNegotiation } from "../../components/onboarding/HabitNegotiation";
+import { GuideName } from "../../components/onboarding/voice-stage";
 import { markOnboardingFinished } from "../../components/GetToKnowCard";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../lib/auth";
 import { useAppState } from "../../lib/store";
-import { color, radius, space, tint, type } from "../../theme";
+import { color, font, guideColor, space, type } from "../../theme";
 
 type Screen = "hello" | "name" | "area" | "specific" | "routine" | "obstacles" | "style" | "invite" | "why" | "becoming" | "journey" | "negotiate";
 
@@ -91,7 +97,6 @@ export default function OnboardingScreen() {
   };
 
   const toggle = (value: string, set: (fn: (p: string[]) => string[]) => void) => {
-    void Haptics.selectionAsync();
     set((p) => (p.includes(value) ? p.filter((x) => x !== value) : [...p, value]));
   };
 
@@ -130,9 +135,7 @@ export default function OnboardingScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
-      <AuroraBackdrop accent={screen === "why" || screen === "invite" ? color.purple : color.green} />
-
-      <Progress screen={screen} onBack={back} />
+      <Header screen={screen} onBack={back} />
 
       {screen === "why" ? (
         <WhySession
@@ -147,7 +150,7 @@ export default function OnboardingScreen() {
       ) : screen === "negotiate" ? (
         <>
           {error ? (
-            <View style={{ paddingHorizontal: space.xl }}>
+            <View style={{ paddingHorizontal: space.gutter }}>
               <Notice>{error}</Notice>
             </View>
           ) : null}
@@ -155,18 +158,30 @@ export default function OnboardingScreen() {
         </>
       ) : (
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ padding: space.xl, paddingTop: space.xxl, flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Animated.View key={screen} entering={FadeInRight.duration(320)} style={{ flex: 1 }}>
+          <ScrollView
+            contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space.xxxl, paddingBottom: space.xl, flexGrow: 1 }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Animated.View key={screen} entering={FadeIn.duration(360)} style={{ flex: 1 }}>
               {screen === "hello" ? (
                 <Hello onNext={go} />
               ) : screen === "name" ? (
                 <Question title="First, what should we call you?">
-                  <Field value={name} onChange={setName} placeholder="Your first name" autoCapitalize="words" autoFocus onSubmit={() => firstName && go()} />
+                  <Answer
+                    value={name}
+                    onChange={setName}
+                    placeholder="Your first name"
+                    autoCapitalize="words"
+                    autoFocus
+                    large
+                    onSubmit={() => firstName && go()}
+                  />
                   <Next onPress={go} disabled={!firstName} />
                 </Question>
               ) : screen === "area" ? (
                 <Question title={`Good to meet you, ${firstName}. What do you most want help with?`} why="Start with one thing. We'll get to the rest over time.">
-                  <View style={{ gap: space.sm }}>
+                  <Options>
                     {FOCUS_AREAS.map((a, i) => (
                       <Option
                         key={a.id}
@@ -180,69 +195,64 @@ export default function OnboardingScreen() {
                         }}
                       />
                     ))}
-                    <Option index={FOCUS_AREAS.length} label="Something else" selected={areaId === OTHER_ID} onPress={() => { setAreaId(OTHER_ID); setSpecifics([]); }} />
-                    {areaId === OTHER_ID ? <Field value={areaOther} onChange={setAreaOther} placeholder="What's on your mind?" autoFocus /> : null}
-                  </View>
+                    <Option
+                      index={FOCUS_AREAS.length}
+                      label="Something else"
+                      selected={areaId === OTHER_ID}
+                      last={areaId !== OTHER_ID}
+                      onPress={() => {
+                        setAreaId(OTHER_ID);
+                        setSpecifics([]);
+                      }}
+                    />
+                  </Options>
+                  {areaId === OTHER_ID ? <Answer value={areaOther} onChange={setAreaOther} placeholder="What's on your mind?" autoFocus /> : null}
                   <Next onPress={go} disabled={!areaId || (areaId === OTHER_ID && !areaOther.trim())} />
                 </Question>
               ) : screen === "specific" ? (
                 <Question title={area?.question ?? "Tell me a bit more. What's actually going on?"} why="The same words mean different things to different people. This is how we avoid guessing.">
-                  <View style={{ gap: space.sm }}>
-                    {area?.specifics.map((s, i) => <Option key={s} index={i} multi label={s} selected={specifics.includes(s)} onPress={() => toggle(s, setSpecifics)} />)}
-                    <Field value={specificOther} onChange={setSpecificOther} placeholder={area ? "Or say it your way" : "In your own words"} multiline />
-                  </View>
+                  {area ? (
+                    <Options>
+                      {area.specifics.map((s, i) => (
+                        <Option key={s} index={i} multi label={s} selected={specifics.includes(s)} onPress={() => toggle(s, setSpecifics)} />
+                      ))}
+                    </Options>
+                  ) : null}
+                  <Answer value={specificOther} onChange={setSpecificOther} placeholder={area ? "Or say it your way" : "In your own words"} multiline />
                   <Next onPress={go} disabled={allSpecifics.length === 0} />
                 </Question>
               ) : screen === "routine" ? (
                 <Question title="Do you already have something you do for this?" why="So we build on what you've got, and don't start you over.">
-                  <View style={{ gap: space.sm }}>
-                    {ROUTINE_OPTIONS.map((r, i) => <Option key={r} index={i} label={r} selected={routine === r} onPress={() => setRoutine(r)} />)}
-                  </View>
+                  <Options>
+                    {ROUTINE_OPTIONS.map((r, i) => (
+                      <Option key={r} index={i} label={r} selected={routine === r} last={i === ROUTINE_OPTIONS.length - 1} onPress={() => setRoutine(r)} />
+                    ))}
+                  </Options>
                   <Next onPress={go} disabled={!routine} />
                 </Question>
               ) : screen === "obstacles" ? (
                 <Question title="What's usually gotten in the way?" why="Your plan should be built around this. Pick as many as are true.">
-                  <View style={{ gap: space.sm }}>
-                    {OBSTACLE_OPTIONS.map((o, i) => <Option key={o} index={i} multi label={o} selected={obstacles.includes(o)} onPress={() => toggle(o, setObstacles)} />)}
-                    <Field value={obstacleOther} onChange={setObstacleOther} placeholder="Something else" />
-                  </View>
+                  <Options>
+                    {OBSTACLE_OPTIONS.map((o, i) => (
+                      <Option key={o} index={i} multi label={o} selected={obstacles.includes(o)} onPress={() => toggle(o, setObstacles)} />
+                    ))}
+                  </Options>
+                  <Answer value={obstacleOther} onChange={setObstacleOther} placeholder="Something else" />
                   <Next onPress={go} disabled={allObstacles.length === 0} />
                 </Question>
               ) : screen === "style" ? (
                 <Question title="When it gets hard, what actually helps you?" why="This is how your guides will talk to you. You can change it any time.">
-                  <View style={{ gap: space.sm }}>
-                    {HELP_STYLES.map((s, i) => <Option key={s.id} index={i} label={s.label} note={s.note} selected={helpStyle === s.id} onPress={() => setHelpStyle(s.id)} />)}
-                  </View>
+                  <Options>
+                    {HELP_STYLES.map((s, i) => (
+                      <Option key={s.id} index={i} label={s.label} note={s.note} selected={helpStyle === s.id} last={i === HELP_STYLES.length - 1} onPress={() => setHelpStyle(s.id)} />
+                    ))}
+                  </Options>
                   <Next onPress={go} disabled={!helpStyle} />
                 </Question>
               ) : screen === "invite" ? (
                 <Invite name={firstName} area={areaLabel} onNext={go} />
               ) : screen === "becoming" ? (
-                <Question title="So, who do you want to become?" why="Your habits and your progress will be told in these words. Skip it if nothing comes yet.">
-                  {why.coreWhy ? (
-                    <Txt variant="body" c={color.purple} style={{ marginBottom: space.lg }}>
-                      {why.coreWhy}
-                    </Txt>
-                  ) : null}
-                  <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: color.surface, borderWidth: 1, borderColor: identity ? tint(color.green, 0.4) : color.border, borderRadius: radius.lg, paddingHorizontal: space.lg }}>
-                    <Txt variant="body" c={color.textMuted}>
-                      I'm{" "}
-                    </Txt>
-                    <TextInput
-                      value={identity}
-                      onChangeText={setIdentity}
-                      placeholder="someone who shows up for my kids"
-                      placeholderTextColor={color.textFaint}
-                      autoCapitalize="none"
-                      autoCorrect
-                      spellCheck
-                      autoFocus
-                      maxLength={120}
-                      style={[type.body, { flex: 1, paddingVertical: space.lg, color: color.text }]}
-                    />
-                  </View>
-                  <Next onPress={go} label={identity.trim() ? "Continue" : "Skip for now"} />
-                </Question>
+                <Becoming coreWhy={why.coreWhy} identity={identity} onChange={setIdentity} onNext={go} />
               ) : (
                 <Question title="This won't be a straight line." why="Everyone's way there looks different. Up and down is how it normally goes.">
                   <JourneyPath />
@@ -257,48 +267,51 @@ export default function OnboardingScreen() {
   );
 }
 
-function Progress({ screen, onBack }: { screen: Screen; onBack: () => void }) {
+/** Back, and which chapter you're in. Words rather than a bar. */
+function Header({ screen, onBack }: { screen: Screen; onBack: () => void }) {
   const chapter = CHAPTERS.findIndex((c) => c.screens.includes(screen));
-  const within = CHAPTERS[chapter].screens;
-  const share = (within.indexOf(screen) + 1) / within.length;
 
   return (
-    <View style={{ paddingHorizontal: space.xl, paddingTop: space.md, gap: space.sm }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <Pressable onPress={onBack} hitSlop={10} accessibilityLabel="Back">
-          <Ionicons name="chevron-back" size={22} color={color.text} />
-        </Pressable>
-        <View style={{ flex: 1, flexDirection: "row", gap: 5 }}>
-          {CHAPTERS.map((c, i) => (
-            <View key={c.title} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
-              <View style={{ height: "100%", width: i < chapter ? "100%" : i === chapter ? `${share * 100}%` : "0%", backgroundColor: color.green }} />
-            </View>
-          ))}
-        </View>
+    <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 44 }}>
+      <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [{ width: 32 }, pressed && { opacity: 0.5 }]}>
+        <Ionicons name="chevron-back" size={24} color={color.text} />
+      </Pressable>
+      <View style={{ flex: 1, alignItems: "center" }} accessible accessibilityLabel={`Chapter ${chapter + 1} of ${CHAPTERS.length}: ${CHAPTERS[chapter].title}`}>
+        <Animated.View key={chapter} entering={FadeIn.duration(400)}>
+          <Txt variant="label" c={color.text}>
+            {CHAPTERS[chapter].title}
+          </Txt>
+        </Animated.View>
+        <Txt variant="small" c={color.textFaint}>
+          {chapter + 1} of {CHAPTERS.length}
+        </Txt>
       </View>
-      <Txt variant="small" c={color.textMuted} style={{ textAlign: "center" }}>
-        {CHAPTERS[chapter].title}
-      </Txt>
+      <View style={{ width: 32 }} />
     </View>
   );
 }
 
 function Hello({ onNext }: { onNext: () => void }) {
   return (
-    <View style={{ flex: 1, justifyContent: "center" }}>
-      <Animated.View entering={FadeIn.duration(700)}>
-        <Txt variant="display">Hi. We're really glad you're here.</Txt>
-      </Animated.View>
-      <Animated.View entering={FadeInDown.delay(450).duration(600)}>
-        <Txt variant="body" c={color.textMuted} style={{ marginTop: space.lg, fontSize: 17, lineHeight: 25 }}>
-          Take a few minutes to tell us what's going on, so your guides don't start from zero.
-        </Txt>
-        <Txt variant="body" c={color.textMuted} style={{ marginTop: space.md, fontSize: 17, lineHeight: 25 }}>
-          No right answers. Change anything later.
-        </Txt>
-      </Animated.View>
-      <Animated.View entering={FadeIn.delay(1000)} style={{ marginTop: space.xxxl }}>
-        <Button label="Let's start" accent={color.green} onPress={onNext} />
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, justifyContent: "center" }}>
+        <Animated.View entering={FadeIn.duration(900)}>
+          <BrandMark size={56} />
+        </Animated.View>
+        <Animated.View entering={FadeIn.delay(250).duration(700)} style={{ marginTop: space.xxl }}>
+          <Txt variant="display">Hi. We're really glad you're here.</Txt>
+        </Animated.View>
+        <Animated.View entering={FadeInDown.delay(650).duration(600)} style={{ marginTop: space.xl, gap: space.md }}>
+          <Txt variant="body" c={color.textMuted}>
+            Take a few minutes to tell us what's going on, so your guides don't start from zero.
+          </Txt>
+          <Txt variant="body" c={color.textMuted}>
+            No right answers. Change anything later.
+          </Txt>
+        </Animated.View>
+      </View>
+      <Animated.View entering={FadeIn.delay(1100)} style={{ paddingTop: space.xxl }}>
+        <Button label="Let's start" onPress={onNext} />
       </Animated.View>
     </View>
   );
@@ -306,44 +319,95 @@ function Hello({ onNext }: { onNext: () => void }) {
 
 function Invite({ name, area, onNext }: { name: string; area: string; onNext: () => void }) {
   return (
-    <View style={{ flex: 1, justifyContent: "center" }}>
-      <Txt variant="label" c={color.purple}>
-        KAIRO
-      </Txt>
-      <Txt variant="title" style={{ marginTop: space.md }}>
-        {name}, before we plan anything, I'd love to know what's underneath this.
-      </Txt>
-      <Txt variant="body" c={color.textMuted} style={{ marginTop: space.lg, fontSize: 17, lineHeight: 25 }}>
-        Plans fall apart. The reason you want "{area.toLowerCase()}" is what keeps you going when they do. A few questions, about three minutes.
-      </Txt>
-      <Txt variant="small" c={color.textFaint} style={{ marginTop: space.lg }}>
-        It's easier out loud, if you're somewhere you can talk. Typing works too.
-      </Txt>
-      <View style={{ marginTop: space.xxl }}>
-        <Button label="I'm ready" accent={color.purple} onPress={onNext} />
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, justifyContent: "center" }}>
+        <GuideName name="Kairo" accent={guideColor.kairo} />
+        <Txt variant="display" style={{ marginTop: space.lg }}>
+          {name ? `${name}, before` : "Before"} we plan anything, I'd love to know what's underneath this.
+        </Txt>
+        <Txt variant="body" c={color.textMuted} style={{ marginTop: space.xl }}>
+          Plans fall apart. The reason you want "{area.toLowerCase()}" is what keeps you going when they do. A few questions, about three minutes.
+        </Txt>
+        <Txt variant="small" c={color.textFaint} style={{ marginTop: space.lg }}>
+          It's easier out loud, if you're somewhere you can talk. Typing works too.
+        </Txt>
+      </View>
+      <View style={{ paddingTop: space.xxl }}>
+        <Button label="I'm ready" onPress={onNext} />
       </View>
     </View>
+  );
+}
+
+function Becoming({ coreWhy, identity, onChange, onNext }: { coreWhy?: string; identity: string; onChange: (v: string) => void; onNext: () => void }) {
+  return (
+    <Question title="So, who do you want to become?" why="Your habits and your progress will be told in these words. Skip it if nothing comes yet.">
+      {coreWhy ? (
+        <View style={{ borderLeftWidth: 2, borderLeftColor: guideColor.kairo, paddingLeft: space.lg, marginBottom: space.xxl }}>
+          <Txt variant="small" c={color.textMuted}>
+            What you told Kairo
+          </Txt>
+          <Txt variant="body" style={{ fontFamily: font.serifItalic, fontSize: 19, lineHeight: 26, marginTop: space.xs }}>
+            {coreWhy}
+          </Txt>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "baseline", borderBottomWidth: 1, borderBottomColor: identity ? color.borderStrong : color.border }}>
+        <Txt variant="title" c={color.textMuted}>
+          I'm{" "}
+        </Txt>
+        <TextInput
+          value={identity}
+          onChangeText={onChange}
+          placeholder="someone who shows up for my kids"
+          placeholderTextColor={color.textFaint}
+          selectionColor={color.text}
+          autoCapitalize="none"
+          autoCorrect
+          spellCheck
+          autoFocus
+          multiline
+          maxLength={120}
+          accessibilityLabel="Who you want to become"
+          style={[type.title, { flex: 1, paddingVertical: space.md, color: color.text }]}
+        />
+      </View>
+      <Next onPress={onNext} label={identity.trim() ? "Continue" : "Skip for now"} variant={identity.trim() ? "primary" : "secondary"} />
+    </Question>
   );
 }
 
 function Question({ title, why, children }: { title: string; why?: string; children: React.ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
-      <Txt variant="title">{title}</Txt>
+      {/* Short questions get the display size; long ones step down so they never run to five lines. */}
+      <Txt variant={title.length <= 56 ? "display" : "title"} accessibilityRole="header">
+        {title}
+      </Txt>
       {why ? (
-        <Txt variant="body" c={color.textMuted} style={{ marginTop: space.sm }}>
+        <Txt variant="body" c={color.textMuted} style={{ marginTop: space.md }}>
           {why}
         </Txt>
       ) : null}
-      <View style={{ marginTop: space.xl, flex: 1 }}>{children}</View>
+      <View style={{ marginTop: space.xxxl, flex: 1 }}>{children}</View>
     </View>
   );
 }
 
-function Next({ onPress, disabled, label = "Continue" }: { onPress: () => void; disabled?: boolean; label?: string }) {
+function Next({ onPress, disabled, label = "Continue", variant = "primary" }: { onPress: () => void; disabled?: boolean; label?: string; variant?: "primary" | "secondary" }) {
   return (
-    <View style={{ marginTop: "auto", paddingTop: space.xxl }}>
-      <Button label={label} accent={color.green} onPress={onPress} disabled={disabled} />
+    <View style={{ marginTop: "auto", paddingTop: space.xxxl }}>
+      <Button label={label} variant={variant} onPress={onPress} disabled={disabled} />
+    </View>
+  );
+}
+
+/** A list of answers on the page, divided by hairlines. */
+function Options({ children }: { children: React.ReactNode }) {
+  return (
+    <View>
+      <Divider />
+      {children}
     </View>
   );
 }
@@ -354,6 +418,7 @@ function Option({
   note,
   selected,
   multi,
+  last,
   onPress,
 }: {
   index: number;
@@ -361,46 +426,60 @@ function Option({
   note?: string;
   selected: boolean;
   multi?: boolean;
+  /** Skip the hairline under the final row when nothing follows it. */
+  last?: boolean;
   onPress: () => void;
 }) {
   return (
-    <Animated.View entering={FadeInDown.duration(280).delay(40 + index * 35)}>
-      <PressCard
-        accent={selected ? color.green : undefined}
-        haptic="none"
+    <Animated.View entering={FadeIn.duration(320).delay(80 + index * 40)}>
+      <Pressable
         onPress={() => {
           void Haptics.selectionAsync();
           onPress();
         }}
-        style={{ paddingVertical: space.lg, borderColor: selected ? tint(color.green, 0.55) : color.border }}
+        accessibilityRole={multi ? "checkbox" : "radio"}
+        accessibilityState={multi ? { checked: selected } : { selected }}
+        accessibilityLabel={note ? `${label}. ${note}` : label}
+        style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space.lg, paddingVertical: space.lg, minHeight: 56 }, pressed && { opacity: 0.55 }]}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-          <View style={{ flex: 1 }}>
-            <Txt variant="bodyStrong">{label}</Txt>
-            {note ? (
-              <Txt variant="small" c={color.textMuted}>
-                {note}
-              </Txt>
-            ) : null}
-          </View>
-          <Ionicons
-            name={selected ? "checkmark-circle" : multi ? "square-outline" : "ellipse-outline"}
-            size={22}
-            color={selected ? color.green : color.textFaint}
-          />
+        <View style={{ flex: 1 }}>
+          <Txt variant={selected ? "bodyStrong" : "body"} c={selected ? color.text : color.textMuted}>
+            {label}
+          </Txt>
+          {note ? (
+            <Txt variant="small" c={color.textFaint} style={{ marginTop: 2 }}>
+              {note}
+            </Txt>
+          ) : null}
         </View>
-      </PressCard>
+        <Mark selected={selected} multi={multi} />
+      </Pressable>
+      {last ? null : <Divider />}
     </Animated.View>
   );
 }
 
-function Field({
+/** Radio or checkbox, drawn in ivory. Selection is a fill, not a colour. */
+function Mark({ selected, multi }: { selected: boolean; multi?: boolean }) {
+  const shape = { width: 22, height: 22, borderRadius: multi ? 6 : 11, alignItems: "center" as const, justifyContent: "center" as const };
+  return selected ? (
+    <View style={[shape, { backgroundColor: color.ink }]}>
+      <Ionicons name="checkmark" size={15} color={color.onInk} />
+    </View>
+  ) : (
+    <View style={[shape, { borderWidth: 1.5, borderColor: color.borderStrong }]} />
+  );
+}
+
+/** A written answer: on the page, a hairline underneath, no box. */
+function Answer({
   value,
   onChange,
   placeholder,
   autoFocus,
   autoCapitalize = "sentences",
   multiline,
+  large,
   onSubmit,
 }: {
   value: string;
@@ -409,32 +488,37 @@ function Field({
   autoFocus?: boolean;
   autoCapitalize?: "words" | "sentences";
   multiline?: boolean;
+  /** The serif, for a single answer that is the whole screen (a name). */
+  large?: boolean;
   onSubmit?: () => void;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
     <TextInput
       value={value}
       onChangeText={onChange}
       placeholder={placeholder}
       placeholderTextColor={color.textFaint}
+      selectionColor={color.text}
       autoFocus={autoFocus}
       autoCapitalize={autoCapitalize}
-      autoCorrect
-      spellCheck
+      autoCorrect={!large}
+      spellCheck={!large}
       multiline={multiline}
       maxLength={120}
       returnKeyType={multiline ? "default" : "done"}
       onSubmitEditing={onSubmit}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessibilityLabel={placeholder}
       style={[
-        type.body,
+        large ? type.title : type.body,
         {
-          backgroundColor: color.surface,
-          borderWidth: 1,
-          borderColor: value ? tint(color.green, 0.4) : color.border,
-          borderRadius: radius.lg,
-          paddingHorizontal: space.lg,
-          paddingVertical: space.lg,
           color: color.text,
+          paddingVertical: space.md,
+          marginTop: large ? 0 : space.lg,
+          borderBottomWidth: 1,
+          borderBottomColor: focused || value ? color.borderStrong : color.border,
         },
       ]}
     />

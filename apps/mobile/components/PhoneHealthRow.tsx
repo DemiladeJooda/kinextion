@@ -1,23 +1,22 @@
 /**
- * Apple Health / Health Connect on Profile.
+ * Apple Health / Health Connect on You.
  *
  * One row for this phone's health store. With a build that can read it:
- * connect (the phone asks for permission), then it syncs whenever the
- * Habits tab opens. Without one yet, it says so plainly rather than showing
- * a button that does nothing.
+ * connect (the phone asks for permission), then it syncs whenever Today
+ * opens. Without one yet, it says so plainly rather than showing a button
+ * that does nothing.
  */
 
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
-import { Button, Card, Txt } from "./ui";
+import { Row, TextLink, Txt } from "./ui";
 import { useApi } from "../hooks/useApi";
 import { PHONE_HEALTH, healthSource, readRecentDays } from "../lib/health";
 import { color, space } from "../theme";
 
-export function PhoneHealthCard() {
+export function PhoneHealthRow() {
   const api = useApi();
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,28 +60,30 @@ export function PhoneHealthCard() {
   };
 
   return (
-    <Card style={{ marginBottom: space.md }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <Ionicons name="heart-outline" size={20} color={color.red} />
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">{label}</Txt>
-          <Txt variant="small" c={color.textMuted}>
-            {connected && readable
-              ? "Connected. Steps and workouts sync when you open Habits."
+    <View>
+      <Row
+        title={label}
+        detail={
+          busy
+            ? "Asking your phone"
+            : connected && readable
+              ? "Connected. Steps and workouts sync when you open Today."
               : readable
-                ? "Steps and workouts, read on your phone. No extra account needed."
-                : "Coming in the next app update."}
-          </Txt>
-        </View>
-      </View>
-      {readable && !connected ? (
-        <Button label={`Connect ${label}`} variant="secondary" accent={color.red} loading={busy} onPress={connect} style={{ marginTop: space.md }} />
-      ) : null}
+                ? "Steps and workouts, read on your phone. No extra account."
+                : "Coming in the next app update"
+        }
+        trailing={readable && !connected && !busy ? <TextLink label="Connect" onPress={() => void connect()} /> : connected ? <ConnectedMark /> : null}
+      />
       {note ? (
-        <Txt variant="small" c={color.textFaint} style={{ marginTop: space.sm }}>
+        <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
           {note}
         </Txt>
       ) : null}
-    </Card>
+    </View>
   );
+}
+
+/** Connected: a small dot in green, the colour for "working". */
+export function ConnectedMark() {
+  return <View accessibilityLabel="Connected" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color.green }} />;
 }

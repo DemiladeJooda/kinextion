@@ -24,6 +24,7 @@ import {
 import { habitLogMaps, toScheduled } from "./score.js";
 import { computePatterns } from "./patterns.js";
 import { loadFactsForPrompt } from "./memory/store.js";
+import { clock, describeLifeSignals } from "./life-signals.js";
 
 /** How far back the assistant looks. Long enough for a habit to prove itself,
  *  short enough that a month-old slump doesn't define someone. */
@@ -55,12 +56,6 @@ function mean(values: number[]): number | null {
   return Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) / 10;
 }
 
-/** Minutes-from-midnight rendered as a clock time the model can quote back. */
-function clock(minutes: number): string {
-  const h = Math.floor(minutes / 60) % 24;
-  const m = Math.round(minutes % 60);
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
 
 export async function buildHabitContext(
   userId: string,
@@ -212,64 +207,19 @@ export async function buildHabitContext(
     basis.push(`${moods.length} check-in${moods.length === 1 ? "" : "s"}`);
   }
 
-  // ── Connected devices ─────────────────────────────────────────────────
-  // Averaged per metric type. Calendar signals are split out below because
-  // they say something different: *when* the day has room in it.
-  const byType = new Map<string, number[]>();
-  for (const m of metrics) {
-    const list = byType.get(m.metricType) ?? [];
-    list.push(m.value);
-    byType.set(m.metricType, list);
+  // ── Connected devices and calendar rhythm ─────────────────────────────
+  // Shared with the guides (lib/life-signals.ts). Calendar is its own section
+  // because it says something different: *when* the day has room in it.
+  const signals = describeLifeSignals(metrics, LOOKBACK_DAYS);
+
+  if (signals.body.length) {
+    sections.push(`## Connected device data\n${signals.body.map((l) => `- ${l}`).join("\n")}`);
+    if (signals.providers.length) basis.push(signals.providers.join(" + "));
   }
 
-  const bodyLines: string[] = [];
-  const BODY_METRICS: Array<[string, string, string]> = [
-    ["steps", "Average daily steps", ""],
-    ["sleep_duration", "Average sleep", " min"],
-    ["sleep_score", "Average sleep score", ""],
-    ["hrv", "Average HRV", ""],
-    ["resting_heart_rate", "Average resting heart rate", " bpm"],
-    ["active_calories", "Average active calories", ""],
-  ];
-  for (const [type, label, unit] of BODY_METRICS) {
-    const avg = mean(byType.get(type) ?? []);
-    if (avg !== null) bodyLines.push(`- ${label}: ${avg}${unit}`);
-  }
-  const workoutDays = (byType.get("workout") ?? []).length;
-  if (workoutDays) bodyLines.push(`- Logged workouts on ${workoutDays} of the last ${LOOKBACK_DAYS} days`);
-
-  if (bodyLines.length) {
-    const providers = [...new Set(metrics.map((m) => m.provider))].filter(
-      (p) => !p.endsWith("_calendar")
-    );
-    sections.push(`## Connected device data\n${bodyLines.join("\n")}`);
-    if (providers.length) basis.push(providers.join(" + "));
-  }
-
-  // ── Calendar rhythm ───────────────────────────────────────────────────
-  // Derived numbers only: when the day starts, how booked it is, where the
-  // longest gap sits. No titles, no attendees — see the calendar adapters.
-  const firstBusy = mean(byType.get("calendar_first_busy_minute") ?? []);
-  const lastBusy = mean(byType.get("calendar_last_busy_minute") ?? []);
-  const busyMinutes = mean(byType.get("calendar_busy_minutes") ?? []);
-  const freeBlock = mean(byType.get("calendar_longest_free_minutes") ?? []);
-  const freeStart = mean(byType.get("calendar_free_block_start_minute") ?? []);
-
-  const calLines: string[] = [];
-  if (firstBusy !== null) calLines.push(`- First commitment typically at ${clock(firstBusy)}`);
-  if (lastBusy !== null) calLines.push(`- Last commitment typically ends around ${clock(lastBusy)}`);
-  if (busyMinutes !== null) {
-    calLines.push(`- Typically ${Math.round(busyMinutes)} minutes booked per day`);
-  }
-  if (freeBlock !== null && freeStart !== null) {
-    calLines.push(
-      `- Longest reliably free block: about ${Math.round(freeBlock)} minutes, starting near ${clock(freeStart)}`
-    );
-  }
-
-  if (calLines.length) {
+  if (signals.calendar.length) {
     sections.push(
-      `## Calendar rhythm\n${calLines.join("\n")}\n` +
+      `## Calendar rhythm\n${signals.calendar.map((l) => `- ${l}`).join("\n")}\n` +
         `Anchor cues to these real times rather than inventing a schedule.`
     );
     basis.push("calendar rhythm");

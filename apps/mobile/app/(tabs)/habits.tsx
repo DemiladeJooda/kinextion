@@ -1,64 +1,50 @@
 /**
  * Today — the screen the app opens on.
  *
- * Two parts, deliberately far apart:
+ * One job: answer "what now?" within five seconds, then get out of the way.
  *
- *   To do    Everything that asks something of the user today, in one list:
- *            the habits due today, "How are you feeling?", and an optional
- *            workout. Finished items fold into a "Done" group, so the list
- *            only ever shows what's left. One glance answers "what now?".
+ *   The day      One serif sentence that says where the day stands ("Two
+ *                things left today."), and a hairline that fills.
+ *   Next         The single focal point: the next habit, large, with one
+ *                primary action. Everything else on the screen is quieter.
+ *   Also today   The rest of the list as rows on the page, not cards, plus
+ *                "How are you feeling?" and an optional workout.
+ *   One question At most one thing that needs an answer: a missed habit, a
+ *                "better, same or worse?", a weekly check.
+ *   For you      Reading, not doing. At most one note from the coach loop,
+ *                what's being worked out, today's one thing, and numbers.
  *
- *   For you  Things to read, not things to do: today's recommendation, a
- *            slim stats strip, measured patterns, and a tip that only shows
- *            up when a habit is actually slipping.
- *
- * The earlier version stacked a progress card, the habit list, a static tip,
- * the mood strip, a workout link, the recommendation and a stats table one
- * after another. Every block asked to be read, so the screen asked for
- * thinking before doing. Built for the tired, distracted user: the next
- * action is always the top row.
+ * The previous version stacked up to twelve tinted cards of identical shape
+ * under "For you", each with an icon, a bold title and a link. Every block
+ * asked to be read, and none of them was more important than another. Now the
+ * coach notes go through a priority order and only the first one shows.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  TextInput,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Pressable, RefreshControl, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  Layout,
-  ZoomIn,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
 
 import { GetToKnowCard } from "../../components/GetToKnowCard";
 import { MicroRecommendation } from "../../components/MicroRecommendation";
 import { YourNumbers } from "../../components/YourNumbers";
 import { AmountSheet } from "../../components/AmountSheet";
+import { MoodPicker, moodWord } from "../../components/MoodPicker";
+import { CheckBack, OngoingRow, useInvestigations } from "../../components/WorkingItOut";
 import type { RemoteAway } from "../../services";
 import { useAutoSync } from "../../lib/auto-sync";
 import {
   TAB_BAR_CLEARANCE,
-  AuroraBackdrop,
   Button,
-  Card,
+  Divider,
   Label,
-  PressCard,
-  ScreenHeader,
+  Row,
+  Sheet,
+  Skeleton,
+  TextLink,
   Txt,
 } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
@@ -75,26 +61,20 @@ import {
   weekInReview,
   type ReminderHabit,
 } from "@kinextion/shared";
-import {
-  canAskForNotifications,
-  syncHabitReminders,
-} from "../../lib/habit-reminders";
+import { canAskForNotifications, syncHabitReminders } from "../../lib/habit-reminders";
 import { requestNotificationPermission } from "../../lib/notifications";
-import {
-  AutomaticityCheckCard,
-  GraduateCard,
-} from "../../components/ProgressCards";
-import { UsageCard } from "../../components/CoachCards";
-import { useUsageConcern } from "../../lib/usage";
+import { AutomaticityCheckCard, GraduateCard } from "../../components/ProgressCards";
 import {
   ConcernCard,
   PromiseCard,
   RestartCard,
+  UsageCard,
   WeekReviewCard,
   WhatWouldItTakeCard,
 } from "../../components/CoachCards";
+import { useUsageConcern } from "../../lib/usage";
 import { useAppState, type Habit } from "../../lib/store";
-import { categoryColor, color, radius, space, tint } from "../../theme";
+import { categoryColor, color, motion, radius, space } from "../../theme";
 
 const PERIOD_LABEL: Record<"weekly" | "monthly" | "yearly", string> = {
   weekly: "This week",
@@ -102,29 +82,19 @@ const PERIOD_LABEL: Record<"weekly" | "monthly" | "yearly", string> = {
   yearly: "This year",
 };
 
-const MOODS = [
-  { emoji: "😞", label: "Rough", accent: color.red },
-  { emoji: "😐", label: "Flat", accent: color.amber },
-  { emoji: "🙂", label: "Okay", accent: color.blue },
-  { emoji: "😄", label: "Good", accent: color.green },
-  { emoji: "🤩", label: "Great", accent: color.purple },
-] as const;
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
-/** 1-10 scale the mood API expects, evenly spaced across the five taps. */
-const MOOD_VALUES = [2, 4, 6, 8, 10] as const;
-
-function moodLabel(value: number | null | undefined): string | null {
-  if (value == null) return null;
-  const i = Math.min(4, Math.max(0, Math.round(value / 2) - 1));
-  return MOODS[i].label.toLowerCase();
+function dateLine(): string {
+  return new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 }
 
-function todayLabel(): string {
-  return new Date().toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
+/** Where the day stands, in one sentence. */
+function headline(opts: { hasHabits: boolean; dueCount: number; remaining: number }): string {
+  if (!opts.hasHabits) return "Start with one small thing.";
+  if (opts.dueCount === 0) return "Nothing due today.";
+  if (opts.remaining <= 0) return "That's everything for today.";
+  const n = opts.remaining < NUMBER_WORDS.length ? NUMBER_WORDS[opts.remaining] : String(opts.remaining);
+  return `${n} ${opts.remaining === 1 ? "thing" : "things"} left today.`;
 }
 
 export default function TodayScreen() {
@@ -149,6 +119,7 @@ export default function TodayScreen() {
     workoutLogged,
     submitCheckIn,
     refresh,
+    loading,
     error,
   } = useAppState();
   const [refreshing, setRefreshing] = useState(false);
@@ -157,25 +128,20 @@ export default function TodayScreen() {
   // you're failing. It's a day off, and it waits out of the way.
   const due = allHabits.filter((h) => h.due);
   const notToday = allHabits.filter((h) => !h.due);
-  // Easiest win first, within what's due now — so the first tap of the day
-  // is very likely a success. See orderForToday in @kinextion/shared.
+  // Easiest win first, so the first tap of the day is very likely a success.
   const habitsLeft = orderForToday(
     due.filter((h) => h.todayState === null),
-    localHour(),
+    localHour()
   );
-  // Done, the tiny version, and rest days all leave the list.
+  const next = habitsLeft[0] ?? null;
+  const rest = habitsLeft.slice(1);
   const habitsDone = due.filter((h) => h.todayState !== null);
-  const habitsKept = due.filter(
-    (h) => h.todayState === "done" || h.todayState === "minimum",
-  );
+  const habitsKept = due.filter((h) => h.todayState === "done" || h.todayState === "minimum");
   const yesterdayOpen = allHabits.filter((h) => h.yesterdayOpen);
-  const comeback = due.find(
-    (h) => h.comeback && h.todayState !== null && h.todayState !== "rest",
-  );
+  const comeback = due.find((h) => h.comeback && h.todayState !== null && h.todayState !== "rest");
+
   const [sheetFor, setSheetFor] = useState<Habit | null>(null);
-  // Measured habits open a "how many?" sheet instead of ticking.
   const [amountFor, setAmountFor] = useState<Habit | null>(null);
-  // Away: habits paused for travel, illness or a move.
   const [away, setAway] = useState<RemoteAway | null>(null);
   const awayApi = useApi();
   useAutoSync(allHabits, awayApi, refresh);
@@ -185,10 +151,9 @@ export default function TodayScreen() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
   );
+  const investigations = useInvestigations();
 
   // ── Coach loop ────────────────────────────────────────────────────────
-  // One "What would it take?" at a time, for the habit at the top of the
-  // list that was missed and hasn't been asked about yet.
   const askAbout = habitsLeft.find((h) => h.askAboutMiss) ?? null;
   const hourNow = localHour();
   const todayKey = today();
@@ -197,12 +162,7 @@ export default function TodayScreen() {
     hourNow >= 17
       ? allHabits.filter((h) => {
           const r = reminderHabits.find((x) => x.id === h.id);
-          return (
-            r &&
-            h.status !== "paused" &&
-            !h.promiseTomorrow &&
-            isDueOn(r, tomorrowKey, r.completed)
-          );
+          return r && h.status !== "paused" && !h.promiseTomorrow && isDueOn(r, tomorrowKey, r.completed);
         })
       : [];
   const alreadyPromised = allHabits.some((h) => h.promiseTomorrow);
@@ -211,39 +171,33 @@ export default function TodayScreen() {
     ? weekInReview(
         reminderHabits.filter((h) => h.status !== "paused"),
         reviewSpan,
-        todayKey,
+        todayKey
       )
     : null;
-  const paused =
-    Number(todayKey.slice(8, 10)) <= 3
-      ? allHabits.filter((h) => h.status === "paused")
-      : [];
+  const paused = Number(todayKey.slice(8, 10)) <= 3 ? allHabits.filter((h) => h.status === "paused") : [];
   const worrying = allHabits.some((h) => h.display.concern);
-  const usage = useUsageConcern(
-    (id) => allHabits.find((h) => h.id === id)?.name ?? "this one",
-  );
+  const usage = useUsageConcern((id) => allHabits.find((h) => h.id === id)?.name ?? "this one");
   const [skippedChecks, setSkippedChecks] = useState<string[]>([]);
-  const checkFor =
-    habitsDone.find((h) => h.checkDue && !skippedChecks.includes(h.id)) ?? null;
+  const checkFor = habitsDone.find((h) => h.checkDue && !skippedChecks.includes(h.id)) ?? null;
   const graduating = allHabits.find((h) => h.canGraduate) ?? null;
+  const [keptReminder, setKeptReminder] = useState<string[]>([]);
+  const fading = allHabits.find((h) => shouldOfferToFade(h) && !keptReminder.includes(h.id)) ?? null;
+  const slipping = due.find((h) => h.streak === 0 && h.consistency !== null && h.consistency < 0.5) ?? null;
+  const reminders = useReminderAsk(reminderHabits);
 
-  // The check-in counts as a to-do; the workout is offered, not required,
-  // so it never sits in the count as something you're behind on. A rested
-  // habit isn't owed today, so it leaves the count too.
+  const checkBack = investigations.items.find((i) => i.checkBackDue) ?? null;
+  const ongoing = investigations.items.filter((i) => i.id !== checkBack?.id);
+
+  // The check-in counts as a to-do; the workout is offered, not required.
   const rested = due.filter((h) => h.todayState === "rest").length;
   const required = due.length - rested + 1;
   const completed = habitsKept.length + (moodLogged ? 1 : 0);
   const remaining = required - completed;
 
-  // Fire once on the transition to zero, not on every render at zero, and
-  // not when the screen simply opens on a finished day.
+  // A success haptic on the transition to zero, not on opening a finished day.
   const lastRemaining = useRef<number | null>(null);
   useEffect(() => {
-    if (
-      lastRemaining.current !== null &&
-      lastRemaining.current > 0 &&
-      remaining === 0
-    ) {
+    if (lastRemaining.current !== null && lastRemaining.current > 0 && remaining === 0) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
     lastRemaining.current = remaining;
@@ -254,333 +208,293 @@ export default function TodayScreen() {
     void refresh().finally(() => setRefreshing(false));
   }, [refresh]);
 
-  const openNew = () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push("/habit/new" as never);
-  };
+  const openNew = () => router.push("/habit/new" as never);
   const openHabit = (id: string) => router.push(`/habit/${id}` as never);
+  const logNext = (h: Habit) => (h.measure ? setAmountFor(h) : toggleHabit(h.id));
 
-  const doneCount =
-    habitsDone.length + (moodLogged ? 1 : 0) + (workoutLogged ? 1 : 0);
+  const doneCount = habitsDone.length + (moodLogged ? 1 : 0) + (workoutLogged ? 1 : 0);
+  const firstLoad = loading && allHabits.length === 0 && !error;
+
+  // ── One question at a time ────────────────────────────────────────────
+  // A miss is the most time-sensitive, then a check-back that's due, then
+  // the weekly "is this automatic yet?".
+  let question: ReactNode = null;
+  if (askAbout?.missedOn) {
+    question = (
+      <WhatWouldItTakeCard
+        key={`${askAbout.id}-${askAbout.missedOn}`}
+        habit={askAbout}
+        onAnswer={(answer) => answerMiss(askAbout.id, askAbout.missedOn!, answer)}
+        onApply={applyReflection}
+        onTalkToKairo={() => router.push("/chat/kairo" as never)}
+      />
+    );
+  } else if (checkBack) {
+    question = <CheckBack key={checkBack.id} investigation={checkBack} onAnswered={investigations.replace} />;
+  } else if (checkFor) {
+    question = (
+      <AutomaticityCheckCard
+        key={checkFor.id}
+        habit={checkFor}
+        onSubmit={(items) => submitAutomaticity(checkFor.id, items)}
+        onSkip={() => setSkippedChecks((s) => [...s, checkFor.id])}
+      />
+    );
+  }
+
+  // ── One note from the coach loop ──────────────────────────────────────
+  // In order of how much it matters today. Only the first one shows; the
+  // rest wait for a day when nothing above them has something to say.
+  const note: ReactNode = usage.concern ? (
+    <UsageCard concern={usage.concern} onTalk={() => router.push("/chat/kairo" as never)} onDismiss={usage.dismiss} />
+  ) : worrying ? (
+    <ConcernCard onTalk={() => router.push("/chat/kairo" as never)} />
+  ) : graduating ? (
+    <GraduateCard
+      key={graduating.id}
+      habit={graduating}
+      onGraduate={() => editHabit(graduating.id, { status: "established" })}
+    />
+  ) : review ? (
+    <WeekReviewCard review={review} onAdjust={openHabit} />
+  ) : dueTomorrow.length > 0 && !alreadyPromised ? (
+    <PromiseCard habits={dueTomorrow} onPromise={(ids) => promise(ids, tomorrowKey)} />
+  ) : paused.length > 0 ? (
+    <RestartCard habits={paused} onRestart={(id) => editHabit(id, { status: "building" })} />
+  ) : slipping ? (
+    <Note
+      title={`${slipping.name} keeps slipping`}
+      body="A smaller version you actually do beats a bigger one you skip. Want to shrink it?"
+      actions={[{ label: "Make it smaller", onPress: () => openHabit(slipping.id) }]}
+    />
+  ) : fading ? (
+    <Note
+      title={`${fading.name} is holding steady`}
+      body="You might not need the reminder anymore. Want to try without it?"
+      actions={[
+        { label: "Turn it off", onPress: () => void editHabit(fading.id, { reminderEnabled: false }) },
+        { label: "Keep it", muted: true, onPress: () => setKeptReminder((k) => [...k, fading.id]) },
+      ]}
+    />
+  ) : reminders.show ? (
+    <Note
+      title="A reminder at the right moment?"
+      body="One nudge when each habit's part of the day starts, in your words, with Done on it. Nothing for habits you've already done."
+      actions={[
+        { label: "Turn on reminders", onPress: () => void reminders.enable() },
+        { label: "Not now", muted: true, onPress: reminders.dismiss },
+      ]}
+    />
+  ) : null;
 
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: color.bg }}
-      edges={["top"]}
-    >
-      <AuroraBackdrop accent={color.amber} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
       <ScrollView
-        contentContainerStyle={{
-          padding: space.xl,
-          paddingBottom: TAB_BAR_CLEARANCE,
-        }}
+        contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space.lg, paddingBottom: TAB_BAR_CLEARANCE }}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={color.textFaint}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.textFaint} />}
       >
-        <ScreenHeader
-          title="Today"
-          subtitle={todayLabel()}
-          right={
-            <Pressable
-              onPress={openNew}
-              accessibilityRole="button"
-              accessibilityLabel="Add a habit"
-              hitSlop={10}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: tint(color.amber, 0.14),
-                borderWidth: 1,
-                borderColor: tint(color.amber, 0.3),
-              }}
-            >
-              <Ionicons name="add" size={22} color={color.amber} />
-            </Pressable>
-          }
-        />
-
-        {/* ── Progress: one line and one bar, nothing to read twice ─────── */}
-        <Progress
-          remaining={remaining}
-          completed={completed}
-          required={required}
-        />
-
-        {/* ── To do ───────────────────────────────────────────────────── */}
-        <View style={{ marginTop: space.xxl, marginBottom: space.md }}>
-          <Label c={color.textFaint}>To do</Label>
-        </View>
-
-        {comeback ? <ComebackBanner name={comeback.name} /> : null}
-
-        {yesterdayOpen.length > 0 ? (
-          <YesterdayList
-            habits={yesterdayOpen}
-            onTick={(h) =>
-              setHabitDay(h.id, "done", { date: addDays(today(), -1) })
-            }
-          />
-        ) : null}
-
-        {allHabits.length === 0 ? <NoHabitsYet onStart={openNew} /> : null}
-        {allHabits.length > 0 && due.length === 0 ? (
-          <Txt
-            variant="small"
-            c={color.textMuted}
-            style={{ marginBottom: space.md }}
+        {/* ── The day ─────────────────────────────────────────────────── */}
+        <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
+          <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
+            {dateLine()}
+          </Txt>
+          <Pressable
+            onPress={openNew}
+            accessibilityRole="button"
+            accessibilityLabel="Add a habit"
+            hitSlop={12}
+            style={({ pressed }) => [
+              { width: 44, height: 44, alignItems: "flex-end", justifyContent: "center" },
+              pressed && { opacity: 0.5 },
+            ]}
           >
-            No habits due today. Rest days are part of the plan, and your
-            streaks are safe.
-          </Txt>
-        ) : null}
-
-        {away ? <AwayBanner away={away} onBack={() => router.push("/away" as never)} /> : null}
-
-        <View style={{ gap: space.md }}>
-          {habitsLeft.map((h, i) => (
-            <Animated.View
-              key={h.id}
-              entering={FadeInDown.duration(350).delay(i * 40)}
-              layout={Layout.springify().damping(20)}
-            >
-              <HabitRow
-                habit={h}
-                isNext={i === 0}
-                showStreaks={showStreaks}
-                onToggle={() => (h.measure ? setAmountFor(h) : toggleHabit(h.id))}
-                onMore={() => setSheetFor(h)}
-              />
-            </Animated.View>
-          ))}
-
-          {!moodLogged ? (
-            <Animated.View layout={Layout.springify().damping(20)}>
-              <FeelingTask onSubmit={(mood) => submitCheckIn({ mood })} />
-            </Animated.View>
-          ) : null}
-
-          {!workoutLogged ? (
-            <Animated.View layout={Layout.springify().damping(20)}>
-              <TaskRow
-                icon="barbell-outline"
-                accent={color.green}
-                title="Log a workout"
-                subtitle="Optional · if you trained today"
-                onPress={() => router.push("/workout/log" as never)}
-              />
-            </Animated.View>
-          ) : null}
+            <Ionicons name="add" size={26} color={color.text} />
+          </Pressable>
         </View>
 
-        {/* The weekly check, right after a tick — only when nothing else is
-            asking, so the list never stacks two questions. */}
-        {!askAbout && checkFor ? (
-          <View style={{ marginTop: space.md }}>
-            <AutomaticityCheckCard
-              key={checkFor.id}
-              habit={checkFor}
-              onSubmit={(items) => submitAutomaticity(checkFor.id, items)}
-              onSkip={() => setSkippedChecks((s) => [...s, checkFor.id])}
-            />
-          </View>
-        ) : null}
+        {firstLoad ? (
+          <TodaySkeleton />
+        ) : (
+          <>
+            <Txt variant="display" accessibilityRole="header" style={{ marginTop: space.sm }}>
+              {headline({ hasHabits: allHabits.length > 0, dueCount: due.length, remaining })}
+            </Txt>
+            {due.length > 0 ? <DayLine completed={completed} required={required} /> : null}
 
-        {askAbout && askAbout.missedOn ? (
-          <View style={{ marginTop: space.md }}>
-            <WhatWouldItTakeCard
-              key={`${askAbout.id}-${askAbout.missedOn}`}
-              habit={askAbout}
-              onAnswer={(answer) =>
-                answerMiss(askAbout.id, askAbout.missedOn!, answer)
-              }
-              onApply={applyReflection}
-              onTalkToKairo={() => router.push("/chat/kairo" as never)}
-            />
-          </View>
-        ) : null}
+            {away ? <AwayNote away={away} onBack={() => router.push("/away" as never)} /> : null}
 
-        {remaining === 0 && due.length > 0 ? (
-          <Animated.View entering={ZoomIn.springify().damping(14)}>
-            <Card accent={color.green} style={{ marginTop: space.md }}>
-              <Txt variant="bodyStrong" c={color.green}>
-                That&apos;s everything for today.
+            {comeback ? (
+              <Animated.View entering={FadeIn.duration(300)} style={{ marginTop: space.xl }}>
+                <Txt variant="body" c={color.green}>
+                  You&apos;re back on {comeback.name}. Coming back is the habit.
+                </Txt>
+              </Animated.View>
+            ) : null}
+
+            {allHabits.length === 0 ? <NoHabitsYet onStart={openNew} /> : null}
+
+            {/* ── Next: the focal point ───────────────────────────────── */}
+            {next ? (
+              <Animated.View
+                key={next.id}
+                entering={FadeInDown.duration(motion.normal)}
+                style={{ marginTop: space.section, gap: space.sm }}
+              >
+                <Label>Next</Label>
+                <Txt variant="title">{next.name}</Txt>
+                <HabitSubline habit={next} showStreaks={showStreaks} />
+                <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.md }}>
+                  <Button
+                    label={next.measure ? "Log amount" : "Done"}
+                    icon={next.measure ? undefined : "checkmark"}
+                    onPress={() => logNext(next)}
+                    style={{ flex: 1 }}
+                  />
+                  <Button label="Other options" variant="secondary" onPress={() => setSheetFor(next)} />
+                </View>
+              </Animated.View>
+            ) : null}
+
+            {yesterdayOpen.length > 0 ? (
+              <YesterdayList
+                habits={yesterdayOpen}
+                onTick={(h) => setHabitDay(h.id, "done", { date: addDays(today(), -1) })}
+              />
+            ) : null}
+
+            {/* ── Also today ──────────────────────────────────────────── */}
+            {rest.length > 0 || !moodLogged || !workoutLogged ? (
+              <View style={{ marginTop: space.section }}>
+                <Label>{next ? "Also today" : "Today"}</Label>
+                <View style={{ marginTop: space.xs }}>
+                  {rest.map((h) => (
+                    <Animated.View key={h.id} layout={LinearTransition.springify().damping(24)}>
+                      <HabitLine
+                        habit={h}
+                        showStreaks={showStreaks}
+                        onToggle={() => logNext(h)}
+                        onMore={() => setSheetFor(h)}
+                      />
+                    </Animated.View>
+                  ))}
+                  {!moodLogged ? <FeelingLine onSubmit={(mood) => submitCheckIn({ mood })} /> : null}
+                  {!workoutLogged ? (
+                    <Row
+                      title="Log a workout"
+                      detail="If you trained today"
+                      onPress={() => router.push("/workout/log" as never)}
+                      leading={<RingSpacer />}
+                    />
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+
+            {question ? (
+              <Animated.View entering={FadeIn.duration(motion.normal)} style={{ marginTop: space.section }}>
+                {question}
+              </Animated.View>
+            ) : null}
+
+            {error ? (
+              <Txt variant="small" c={color.red} style={{ marginTop: space.lg }}>
+                {error}
               </Txt>
-              <Txt variant="small" c={color.textMuted} style={{ marginTop: 3 }}>
-                Nothing left to do. Enjoy the rest of your day.
-              </Txt>
-            </Card>
-          </Animated.View>
-        ) : null}
+            ) : null}
 
-        {error ? (
-          <Txt variant="small" c={color.red} style={{ marginTop: space.md }}>
-            {error}
-          </Txt>
-        ) : null}
+            <Folded label={`Done · ${doneCount}`} count={doneCount}>
+              {habitsDone.map((h) => (
+                <DoneLine
+                  key={h.id}
+                  title={h.name}
+                  detail={h.todayState === "rest" ? "Rest day" : h.todayState === "minimum" ? "Tiny version" : "Done"}
+                  accent={categoryColor[h.category]}
+                  faded={h.todayState === "rest"}
+                  actionLabel="Undo"
+                  onPress={() => setHabitDay(h.id, "clear")}
+                />
+              ))}
+              {moodLogged ? (
+                <DoneLine
+                  title={moodWord(checkIn?.mood) ? `Feeling ${moodWord(checkIn?.mood)}` : "Checked in"}
+                  detail={reflectionLogged ? "Full check-in" : "Mood only"}
+                  accent={color.purple}
+                  actionLabel={reflectionLogged ? "Open" : "Add more"}
+                  onPress={() => router.push("/checkin" as never)}
+                />
+              ) : null}
+              {workoutLogged ? (
+                <DoneLine
+                  title="Workout"
+                  detail="Logged"
+                  accent={color.green}
+                  actionLabel="Log another"
+                  onPress={() => router.push("/workout/log" as never)}
+                />
+              ) : null}
+            </Folded>
 
-        {/* Finished items fold away so the list only shows what's left. */}
-        <Folded
-          icon="checkmark-done-outline"
-          label={`Done · ${doneCount}`}
-          count={doneCount}
-          accent={color.green}
-        >
-          {habitsDone.map((h) => (
-            <DoneRow
-              key={h.id}
-              title={h.name}
-              detail={
-                h.todayState === "rest"
-                  ? "Rest day · undo"
-                  : h.todayState === "minimum"
-                    ? "Tiny version · undo"
-                    : "Tap to undo"
-              }
-              accent={categoryColor[h.category]}
-              faded={h.todayState === "rest"}
-              onPress={() => setHabitDay(h.id, "clear")}
-            />
-          ))}
-          {moodLogged ? (
-            <DoneRow
-              title={
-                moodLabel(checkIn?.mood)
-                  ? `Feeling ${moodLabel(checkIn?.mood)}`
-                  : "Checked in"
-              }
-              detail={reflectionLogged ? "Full check-in done" : "Add more"}
-              accent={color.purple}
-              onPress={() => router.push("/checkin" as never)}
-            />
-          ) : null}
-          {workoutLogged ? (
-            <DoneRow
-              title="Workout logged"
-              detail="Log another"
-              accent={color.green}
-              onPress={() => router.push("/workout/log" as never)}
-            />
-          ) : null}
-        </Folded>
+            <Folded label={`Not today · ${notToday.length}`} count={notToday.length}>
+              {notToday.map((h) => (
+                <DoneLine
+                  key={h.id}
+                  title={h.name}
+                  detail={notTodayDetail(h)}
+                  accent={categoryColor[h.category]}
+                  faded
+                  actionLabel="Open"
+                  onPress={() => openHabit(h.id)}
+                />
+              ))}
+            </Folded>
 
-        <Folded
-          icon="moon-outline"
-          label={`Not today · ${notToday.length}`}
-          count={notToday.length}
-        >
-          {notToday.map((h) => (
-            <DoneRow
-              key={h.id}
-              title={h.name}
-              detail={notTodayDetail(h)}
-              accent={categoryColor[h.category]}
-              faded
-              onPress={() => openHabit(h.id)}
-            />
-          ))}
-        </Folded>
+            {/* ── For you: reading, not doing ─────────────────────────── */}
+            <View style={{ marginTop: space.section + space.lg }}>
+              <Divider />
+              <View style={{ marginTop: space.xxl, gap: space.section }}>
+                <GetToKnowCard />
 
-        {/* ── For you: reading, not doing ─────────────────────────────── */}
-        <View
-          style={{
-            marginTop: space.xxxl + space.lg,
-            paddingTop: space.xxl,
-            borderTopWidth: 1,
-            borderTopColor: color.border,
-            gap: space.xxl,
-          }}
-        >
-          <Label c={color.textFaint}>For you</Label>
+                {note}
 
-          <GetToKnowCard />
+                {ongoing.length > 0 ? (
+                  <View>
+                    <Label>Working it out</Label>
+                    <View style={{ marginTop: space.xs }}>
+                      {ongoing.map((inv) => (
+                        <OngoingRow key={inv.id} investigation={inv} />
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
 
-          {usage.concern ? (
-            <UsageCard
-              concern={usage.concern}
-              onTalk={() => router.push("/chat/kairo" as never)}
-              onDismiss={usage.dismiss}
-            />
-          ) : null}
+                <View style={{ gap: space.md }}>
+                  <Label>Today&apos;s one thing</Label>
+                  <MicroRecommendation />
+                </View>
 
-          {worrying ? (
-            <ConcernCard onTalk={() => router.push("/chat/kairo" as never)} />
-          ) : null}
+                <View style={{ gap: space.lg }}>
+                  <Label>Your numbers</Label>
+                  <Figures
+                    bestStreak={showStreaks ? allHabits.reduce((m, h) => Math.max(m, h.bestStreak), 0) : null}
+                    periodAverage={periodScore?.average ?? null}
+                    periodLabel={periodScore ? PERIOD_LABEL[periodScore.period] : "This week"}
+                    todayScore={score}
+                  />
+                  <YourNumbers
+                    onSeeAll={() => router.push("/metrics" as never)}
+                    onConnect={() => router.push("/profile" as never)}
+                  />
+                </View>
 
-          {dueTomorrow.length > 0 && !alreadyPromised ? (
-            <PromiseCard
-              habits={dueTomorrow}
-              onPromise={(ids) => promise(ids, tomorrowKey)}
-            />
-          ) : null}
-
-          {review ? (
-            <WeekReviewCard review={review} onAdjust={openHabit} />
-          ) : null}
-
-          {paused.length > 0 ? (
-            <RestartCard
-              habits={paused}
-              onRestart={(id) => editHabit(id, { status: "building" })}
-            />
-          ) : null}
-
-          <RemindersPrompt reminderHabits={reminderHabits} />
-
-          {!away ? <GoingAwayCard onOpen={() => router.push("/away" as never)} /> : null}
-
-          <SimulateCard onOpen={() => router.push("/simulate" as never)} />
-
-          {graduating ? (
-            <GraduateCard
-              key={graduating.id}
-              habit={graduating}
-              onGraduate={() =>
-                editHabit(graduating.id, { status: "established" })
-              }
-            />
-          ) : null}
-
-          <FadeTip
-            habits={allHabits}
-            onTurnOff={(h) => void editHabit(h.id, { reminderEnabled: false })}
-          />
-
-          <SlippingTip habits={due} onResize={openHabit} />
-
-          <View style={{ gap: space.md }}>
-            <Txt variant="bodyStrong">Today&apos;s one thing</Txt>
-            <MicroRecommendation />
-          </View>
-
-          <View style={{ gap: space.md }}>
-            <Txt variant="bodyStrong">Your numbers</Txt>
-            <StatsStrip
-              bestStreak={
-                showStreaks
-                  ? allHabits.reduce((m, h) => Math.max(m, h.bestStreak), 0)
-                  : null
-              }
-              periodAverage={periodScore?.average ?? null}
-              periodLabel={
-                periodScore ? PERIOD_LABEL[periodScore.period] : "This week"
-              }
-              todayScore={score}
-            />
-            <YourNumbers
-              onSeeAll={() => router.push("/metrics" as never)}
-              onConnect={() => router.push("/profile" as never)}
-            />
-          </View>
-        </View>
+                <View style={{ flexDirection: "row", gap: space.xl }}>
+                  {!away ? <TextLink label="Going away?" muted onPress={() => router.push("/away" as never)} /> : null}
+                  <TextLink label="How habits form" muted onPress={() => router.push("/simulate" as never)} />
+                </View>
+              </View>
+            </View>
+          </>
+        )}
       </ScrollView>
 
       <LogSheet
@@ -590,11 +504,7 @@ export default function TodayScreen() {
         onAmount={(h) => setTimeout(() => setAmountFor(h), 450)}
         onMinimum={(h) => setHabitDay(h.id, "minimum")}
         onRest={(h) => setHabitDay(h.id, "rest")}
-        onNote={(h, notes) =>
-          setHabitDay(h.id, h.todayState === null ? "clear" : h.todayState, {
-            notes,
-          })
-        }
+        onNote={(h, notes) => setHabitDay(h.id, h.todayState === null ? "clear" : h.todayState, { notes })}
         onEdit={(h) => openHabit(h.id)}
       />
 
@@ -621,246 +531,274 @@ export default function TodayScreen() {
   );
 }
 
-// ─── Progress ─────────────────────────────────────────────────────────────────
-function Progress({
-  remaining,
-  completed,
-  required,
-}: {
-  remaining: number;
-  completed: number;
-  required: number;
-}) {
-  const pct = required ? completed / required : 0;
+// ─── The day ──────────────────────────────────────────────────────────────────
+
+/** A hairline that fills as the day does. No percentage: it's a feeling, not a score. */
+function DayLine({ completed, required }: { completed: number; required: number }) {
+  const pct = required ? Math.min(1, completed / required) : 0;
   return (
-    <View style={{ marginTop: space.lg, gap: space.sm }}>
-      <Txt variant="bodyStrong" c={remaining === 0 ? color.green : color.text}>
-        {remaining === 0
-          ? "All done for today"
-          : remaining === 1
-            ? "1 thing left today"
-            : `${remaining} things left today`}
-      </Txt>
-      <View
-        style={{
-          height: 6,
-          borderRadius: 3,
-          backgroundColor: "rgba(255,255,255,0.07)",
-          overflow: "hidden",
-        }}
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: required, now: completed }}
-      >
-        <Animated.View
-          layout={Layout.springify().damping(18)}
-          style={{
-            width: `${Math.round(pct * 100)}%`,
-            height: "100%",
-            borderRadius: 3,
-            backgroundColor: color.green,
-          }}
-        />
+    <View
+      style={{ marginTop: space.lg, height: 2, backgroundColor: color.border, borderRadius: 1, overflow: "hidden" }}
+      accessibilityRole="progressbar"
+      accessibilityLabel={`${completed} of ${required} done`}
+      accessibilityValue={{ min: 0, max: required, now: completed }}
+    >
+      <Animated.View
+        layout={LinearTransition.springify().damping(26)}
+        style={{ width: `${Math.round(pct * 100)}%`, height: "100%", backgroundColor: pct >= 1 ? color.green : color.ink }}
+      />
+    </View>
+  );
+}
+
+/** The skeleton has the real screen's shape, so nothing jumps when data lands. */
+function TodaySkeleton() {
+  return (
+    <View accessibilityLabel="Loading today">
+      <Skeleton height={34} width="80%" style={{ marginTop: space.sm }} />
+      <Skeleton height={2} style={{ marginTop: space.lg }} />
+      <View style={{ marginTop: space.section, gap: space.sm }}>
+        <Skeleton height={14} width={40} />
+        <Skeleton height={26} width="60%" />
+        <Skeleton height={14} width="45%" />
+        <Skeleton height={52} style={{ marginTop: space.md, borderRadius: radius.md }} />
+      </View>
+      <View style={{ marginTop: space.section, gap: space.xl }}>
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} height={18} width={`${70 - i * 12}%`} />
+        ))}
       </View>
     </View>
   );
 }
 
-// ─── Rows ─────────────────────────────────────────────────────────────────────
-/** A to-do that isn't a habit: same height and shape, so the list reads as one. */
-function TaskRow({
-  icon,
-  accent,
-  title,
-  subtitle,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  accent: string;
-  title: string;
-  subtitle?: string;
-  onPress: () => void;
-}) {
+// ─── Habit lines ──────────────────────────────────────────────────────────────
+
+/**
+ * The one line under a habit's name. Priority: what logged it automatically,
+ * today's amount, at risk, a promise, then the cue. Never more than one.
+ */
+function HabitSubline({ habit, showStreaks }: { habit: Habit; showStreaks: boolean }) {
+  let text: string | null = null;
+  let c: string = color.textMuted;
+
+  if (habit.todayAuto) {
+    text = `Logged automatically · ${habit.todayAuto}`;
+  } else if (habit.measure && habit.todayValue) {
+    text = describeAmount({ measureTarget: habit.measure.target, measureUnit: habit.measure.unit }, habit.todayValue);
+  } else if (habit.atRisk) {
+    // An invitation, never "you broke it".
+    const tiny = habit.display.response ? `even "${habit.display.response}" counts` : "any version counts";
+    text = showStreaks ? `Keeps your run going · ${tiny}` : `Missed last time · ${tiny} today`;
+    c = color.amber;
+  } else if (habit.promiseToday) {
+    text = "You said you'd do this today";
+  } else if (habit.display.cue) {
+    text = habit.display.cue;
+  }
+
+  const meta =
+    habit.status === "established" ? "Automatic" : showStreaks && habit.streak > 0 ? streakText(habit) : null;
+
+  if (!text && !meta) return null;
   return (
-    <PressCard haptic="light" onPress={onPress} style={{ padding: space.lg }}>
-      <View
-        style={{ flexDirection: "row", alignItems: "center", gap: space.md }}
-      >
-        <View
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 14,
-            backgroundColor: tint(accent, 0.14),
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Ionicons name={icon} size={15} color={accent} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">{title}</Txt>
-          {subtitle ? (
-            <Txt variant="small" c={color.textFaint} style={{ marginTop: 1 }}>
-              {subtitle}
-            </Txt>
-          ) : null}
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={color.textFaint} />
-      </View>
-    </PressCard>
+    <Txt variant="small" c={c} numberOfLines={2}>
+      {text}
+      {text && meta ? <Txt variant="small" c={color.textFaint}>{"  ·  "}</Txt> : null}
+      {meta ? (
+        <Txt variant="small" c={color.textFaint}>
+          {meta}
+        </Txt>
+      ) : null}
+    </Txt>
   );
 }
 
-function HabitRow({
+function streakText(h: Habit): string {
+  return h.streakUnit === "week" ? `${h.streak} weeks running` : `${h.streak} days running`;
+}
+
+/** Aligns non-habit rows with the habit ring column. */
+function RingSpacer() {
+  return <View style={{ width: 24 }} />;
+}
+
+/**
+ * A habit as a line on the page. The ring is the hit target for "done"; its
+ * colour is the category, so nothing else needs to say so.
+ */
+function HabitLine({
   habit,
-  isNext,
-  showStreaks = true,
+  showStreaks,
   onToggle,
   onMore,
 }: {
   habit: Habit;
-  /** Off in Settings → Habits & streaks: no flame, no count. */
-  showStreaks?: boolean;
-  /** The top of the list: the one thing to do now, so the eye lands there. */
-  isNext?: boolean;
+  showStreaks: boolean;
   onToggle: () => void;
   onMore: () => void;
 }) {
-  const accent = categoryColor[habit.category];
-
   return (
-    <PressCard
-      haptic="medium"
-      onPress={onToggle}
-      accent={isNext ? accent : undefined}
-      style={{ padding: space.lg }}
-    >
-      {isNext ? (
-        <Txt
-          variant="label"
-          c={accent}
-          style={{ fontSize: 10, marginBottom: space.sm }}
-        >
-          NEXT UP
-        </Txt>
-      ) : null}
-      <View
-        style={{ flexDirection: "row", alignItems: "center", gap: space.md }}
-      >
-        {/* The ring's colour is the category, so no separate label is needed. */}
-        <View
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 14,
-            borderWidth: 2,
-            borderColor: accent,
-          }}
-        />
-
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">{habit.name}</Txt>
-          {/* Logged by a connected service: say so, so it's never a mystery tick. */}
-          {habit.todayAuto ? (
-            <Txt variant="small" c={color.teal} style={{ marginTop: 1 }} numberOfLines={1}>
-              Logged automatically · {habit.todayAuto}
-            </Txt>
-          ) : habit.measure && habit.todayValue ? (
-            <Txt variant="small" c={color.textMuted} style={{ marginTop: 1 }} numberOfLines={1}>
-              {describeAmount(
-                { measureTarget: habit.measure.target, measureUnit: habit.measure.unit },
-                habit.todayValue
-              )}
-            </Txt>
-          ) : /* At risk beats the cue: it's the one thing worth knowing today,
-              said as an invitation, never as "you broke it". */
-          habit.atRisk ? (
-            <Txt
-              variant="small"
-              c={color.amber}
-              style={{ marginTop: 1 }}
-              numberOfLines={1}
-            >
-              {showStreaks
-                ? habit.display.response
-                  ? `Save your streak · even "${habit.display.response}" counts`
-                  : "Save your streak today"
-                : habit.display.response
-                  ? `Missed last time · even "${habit.display.response}" counts today`
-                  : "Missed last time · any version counts today"}
-            </Txt>
-          ) : habit.promiseToday ? (
-            <Txt
-              variant="small"
-              c={color.blue}
-              style={{ marginTop: 1 }}
-              numberOfLines={1}
-            >
-              You promised this for today
-            </Txt>
-          ) : habit.display.cue ? (
-            <Txt
-              variant="small"
-              c={color.textFaint}
-              style={{ marginTop: 1 }}
-              numberOfLines={1}
-            >
-              {habit.display.cue}
-            </Txt>
-          ) : null}
-        </View>
-
-        {habit.status === "established" ? (
-          <View
-            style={{ flexDirection: "row", alignItems: "center", gap: 3 }}
-            accessibilityLabel="Automatic"
-          >
-            <Ionicons name="leaf" size={12} color={color.teal} />
-            <Txt variant="small" c={color.teal} style={{ fontSize: 12 }}>
-              Automatic
-            </Txt>
-          </View>
-        ) : showStreaks && habit.streak > 0 ? (
-          <View
-            style={{ flexDirection: "row", alignItems: "center", gap: 3 }}
-            accessibilityLabel={`${habit.streak} ${habit.streakUnit} streak`}
-          >
-            <Ionicons name="flame" size={12} color={color.amber} />
-            <Txt variant="small" c={color.amber} style={{ fontSize: 12 }}>
-              {habit.streakUnit === "week" ? `${habit.streak}w` : habit.streak}
-            </Txt>
-          </View>
-        ) : null}
-
-        {/* Separate hit target: tapping the row logs the habit, so the other
-            options need their own control rather than a long-press nobody
-            discovers. */}
+    <View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.lg }}>
         <Pressable
           onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onMore();
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            onToggle();
           }}
           accessibilityRole="button"
-          accessibilityLabel={`More options for ${habit.name}`}
+          accessibilityLabel={habit.measure ? `Log ${habit.name}` : `Mark ${habit.name} done`}
           hitSlop={12}
-          style={{ paddingLeft: space.sm }}
+          style={({ pressed }) => ({
+            width: 24,
+            height: 24,
+            borderRadius: 12,
+            borderWidth: 1.5,
+            borderColor: categoryColor[habit.category],
+            backgroundColor: pressed ? categoryColor[habit.category] : "transparent",
+          })}
+        />
+        <Pressable
+          onPress={onMore}
+          style={{ flex: 1 }}
+          accessibilityRole="button"
+          accessibilityLabel={`${habit.name}, options`}
         >
-          <Ionicons
-            name="ellipsis-horizontal"
-            size={18}
-            color={color.textFaint}
-          />
+          <Txt variant="body">{habit.name}</Txt>
+          <HabitSubline habit={habit} showStreaks={showStreaks} />
         </Pressable>
       </View>
-    </PressCard>
+      <Divider inset={24 + space.md} />
+    </View>
+  );
+}
+
+/** A finished or resting item: one quiet line with its one action. */
+function DoneLine({
+  title,
+  detail,
+  accent,
+  faded,
+  actionLabel,
+  onPress,
+}: {
+  title: string;
+  detail: string;
+  accent: string;
+  faded?: boolean;
+  actionLabel: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => {
+        void Haptics.selectionAsync();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${detail}. ${actionLabel}`}
+      style={({ pressed }) => [
+        { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md },
+        pressed && { opacity: 0.5 },
+      ]}
+    >
+      {faded ? (
+        <View style={{ width: 24, alignItems: "center" }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: accent }} />
+        </View>
+      ) : (
+        <Ionicons name="checkmark-circle" size={24} color={accent} />
+      )}
+      <View style={{ flex: 1 }}>
+        <Txt variant="body" c={color.textMuted} numberOfLines={1}>
+          {title}
+        </Txt>
+        <Txt variant="small" c={color.textFaint}>
+          {detail}
+        </Txt>
+      </View>
+      <Txt variant="small" c={color.textMuted}>
+        {actionLabel}
+      </Txt>
+    </Pressable>
+  );
+}
+
+/** A collapsed group with a count. Hidden entirely when empty. */
+function Folded({ label, count, children }: { label: string; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (count === 0) return null;
+
+  return (
+    <View style={{ marginTop: space.xl }}>
+      <Pressable
+        onPress={() => {
+          void Haptics.selectionAsync();
+          setOpen((v) => !v);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={8}
+        style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 }}
+      >
+        <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
+          {label}
+        </Txt>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={color.textFaint} />
+      </Pressable>
+      {open ? <Animated.View entering={FadeIn.duration(motion.fast)}>{children}</Animated.View> : null}
+    </View>
+  );
+}
+
+// ─── How are you feeling? ─────────────────────────────────────────────────────
+
+/**
+ * The check-in as a line. Tapping opens five words in place; picking one
+ * saves and folds it into Done. It writes through the check-in route, so a
+ * word picked here and a journal written tonight edit the same day.
+ */
+function FeelingLine({ onSubmit }: { onSubmit: (mood: number) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const onPick = async (value: number) => {
+    setPicked(value);
+    setFailed(false);
+    try {
+      await onSubmit(value);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      setPicked(null);
+      setFailed(true);
+    }
+  };
+
+  if (!open) {
+    return <Row title="How are you feeling?" detail="One tap" onPress={() => setOpen(true)} leading={<RingSpacer />} />;
+  }
+
+  return (
+    <Animated.View entering={FadeIn.duration(motion.fast)} style={{ paddingVertical: space.lg, gap: space.lg }}>
+      <Txt variant="body">How are you feeling?</Txt>
+      <MoodPicker value={picked} onPick={(v) => void onPick(v)} disabled={picked !== null} />
+      {failed ? (
+        <Txt variant="small" c={color.red}>
+          That didn&apos;t save. Try again.
+        </Txt>
+      ) : null}
+      <Divider />
+    </Animated.View>
   );
 }
 
 // ─── Logging options ──────────────────────────────────────────────────────────
+
 /**
- * What "…" on a habit opens: the ways a day can go other than "done".
- * The tiny version is first because it's the one to reach for on a bad day,
- * and it names the user's own tiny version so there's nothing to recall.
+ * What "Other options" opens: the ways a day can go other than "done". The
+ * tiny version is first because it's the one to reach for on a bad day, and
+ * it names the user's own tiny version so there's nothing to recall.
  */
 function LogSheet({
   habit,
@@ -881,6 +819,10 @@ function LogSheet({
 }) {
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
+  // Keep the last habit so the sheet doesn't empty while it slides away.
+  const shown = useRef<Habit | null>(null);
+  if (habit) shown.current = habit;
+  const h = habit ?? shown.current;
 
   const close = () => {
     setWriting(false);
@@ -888,449 +830,112 @@ function LogSheet({
     onClose();
   };
   const choose = (fn: (h: Habit) => void) => () => {
-    if (!habit) return;
+    if (!h) return;
     void Haptics.selectionAsync();
-    fn(habit);
+    fn(h);
     close();
   };
 
   return (
-    <Modal
-      visible={habit !== null}
-      transparent
-      animationType="slide"
-      onRequestClose={close}
-    >
-      <Pressable
-        style={{ flex: 1, backgroundColor: color.scrim }}
-        onPress={close}
-        accessibilityLabel="Close"
-      />
-      <View
-        style={{
-          backgroundColor: color.surface,
-          borderTopLeftRadius: radius.xl,
-          borderTopRightRadius: radius.xl,
-          padding: space.xl,
-          paddingBottom: space.xxxl,
-          gap: space.sm,
-        }}
-      >
-        {habit ? (
-          <>
-            <Txt variant="heading" style={{ marginBottom: space.sm }}>
-              {habit.name}
-            </Txt>
-
-            {writing ? (
-              <View style={{ gap: space.md }}>
-                <TextInput
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder="How did it go?"
-                  placeholderTextColor={color.textFaint}
-                  maxLength={500}
-                  multiline
-                  autoFocus
-                  style={{
-                    minHeight: 80,
-                    color: color.text,
-                    borderWidth: 1,
-                    borderColor: color.border,
-                    borderRadius: radius.md,
-                    padding: space.md,
-                    textAlignVertical: "top",
-                  }}
-                />
-                <Button
-                  label="Save note"
-                  accent={color.amber}
-                  disabled={!note.trim()}
-                  onPress={() => {
-                    onNote(habit, note.trim());
-                    close();
-                  }}
-                />
-              </View>
-            ) : (
-              <>
-                {habit.measure ? (
-                  <SheetOption
-                    icon="calculator-outline"
-                    accent={color.amber}
-                    title="Log an amount"
-                    detail={`Usual ${describeAmount({ measureTarget: habit.measure.target, measureUnit: habit.measure.unit })}`}
-                    onPress={choose(onAmount)}
-                  />
-                ) : null}
-                <SheetOption
-                  icon="leaf-outline"
-                  accent={color.green}
-                  title="I did the tiny version"
-                  detail={
-                    habit.display.response
-                      ? `"${habit.display.response}" · keeps your streak`
-                      : "Keeps your streak"
-                  }
-                  onPress={choose(onMinimum)}
-                />
-                <SheetOption
-                  icon="moon-outline"
-                  accent={color.teal}
-                  title="Take a rest day"
-                  detail="One a week · your streak is safe"
-                  onPress={choose(onRest)}
-                />
-                <SheetOption
-                  icon="create-outline"
-                  accent={color.amber}
-                  title="Add a note"
-                  onPress={() => setWriting(true)}
-                />
-                <SheetOption
-                  icon="options-outline"
-                  accent={color.textMuted}
-                  title="Edit habit"
-                  onPress={choose(onEdit)}
-                />
-              </>
-            )}
-          </>
-        ) : null}
-      </View>
-    </Modal>
+    <Sheet visible={habit !== null} onClose={close} title={h?.name}>
+      {h ? (
+        writing ? (
+          <View style={{ gap: space.md }}>
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              placeholder="How did it go?"
+              placeholderTextColor={color.textFaint}
+              maxLength={500}
+              multiline
+              autoFocus
+              accessibilityLabel="Note"
+              style={{
+                minHeight: 96,
+                color: color.text,
+                fontSize: 16,
+                backgroundColor: color.surfaceAlt,
+                borderRadius: radius.md,
+                padding: space.md,
+                textAlignVertical: "top",
+              }}
+            />
+            <Button
+              label="Save note"
+              disabled={!note.trim()}
+              onPress={() => {
+                onNote(h, note.trim());
+                close();
+              }}
+            />
+          </View>
+        ) : (
+          <View>
+            {h.measure ? (
+              <Row
+                title="Log an amount"
+                detail={`Usual ${describeAmount({ measureTarget: h.measure.target, measureUnit: h.measure.unit })}`}
+                onPress={choose(onAmount)}
+              />
+            ) : null}
+            <Row
+              title="I did the tiny version"
+              detail={h.display.response ? `"${h.display.response}" counts` : "It counts"}
+              onPress={choose(onMinimum)}
+            />
+            <Row title="Take a rest day" detail="One a week. Nothing is lost." onPress={choose(onRest)} />
+            <Row title="Add a note" onPress={() => setWriting(true)} />
+            <Row title="Edit habit" onPress={choose(onEdit)} divider={false} />
+          </View>
+        )
+      ) : null}
+    </Sheet>
   );
 }
 
-function SheetOption({
-  icon,
-  accent,
-  title,
-  detail,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  accent: string;
-  title: string;
-  detail?: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.md,
-        paddingVertical: space.md,
-        paddingHorizontal: space.md,
-        borderRadius: radius.md,
-        backgroundColor: pressed ? color.surfaceAlt : "transparent",
-      })}
-    >
-      <View
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 17,
-          backgroundColor: tint(accent, 0.14),
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Ionicons name={icon} size={17} color={accent} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Txt variant="bodyStrong">{title}</Txt>
-        {detail ? (
-          <Txt variant="small" c={color.textFaint} numberOfLines={1}>
-            {detail}
-          </Txt>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-}
+// ─── Yesterday ────────────────────────────────────────────────────────────────
 
-// ─── Yesterday and comebacks ──────────────────────────────────────────────────
 /**
  * Habits due yesterday that were never ticked, until noon. Forgetting to tap
  * shouldn't cost a streak for something that actually happened.
  */
-function YesterdayList({
-  habits,
-  onTick,
-}: {
-  habits: Habit[];
-  onTick: (h: Habit) => void;
-}) {
+function YesterdayList({ habits, onTick }: { habits: Habit[]; onTick: (h: Habit) => void }) {
   return (
-    <Card style={{ marginBottom: space.lg, padding: space.lg, gap: space.md }}>
-      <View>
-        <Txt variant="bodyStrong">Did these yesterday?</Txt>
-        <Txt variant="small" c={color.textFaint} style={{ marginTop: 1 }}>
-          You can still tick them until noon.
-        </Txt>
-      </View>
-      {habits.map((h) => (
-        <Pressable
-          key={h.id}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            onTick(h);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Mark ${h.name} done for yesterday`}
-          style={{ flexDirection: "row", alignItems: "center", gap: space.md }}
-        >
-          <View
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              borderWidth: 2,
-              borderColor: categoryColor[h.category],
+    <View style={{ marginTop: space.section }}>
+      <Label>Did these yesterday?</Label>
+      <Txt variant="small" c={color.textFaint} style={{ marginTop: 2 }}>
+        You can still tick them until noon.
+      </Txt>
+      <View style={{ marginTop: space.xs }}>
+        {habits.map((h) => (
+          <Row
+            key={h.id}
+            title={h.name}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              onTick(h);
             }}
-          />
-          <Txt variant="body" style={{ flex: 1 }}>
-            {h.name}
-          </Txt>
-          <Txt variant="small" c={color.textFaint} style={{ fontSize: 12 }}>
-            Yesterday
-          </Txt>
-        </Pressable>
-      ))}
-    </Card>
-  );
-}
-
-/**
- * The first tick after a streak ended. Coming back is the behaviour worth
- * celebrating (in a 61,000-person study, a small reward for returning after
- * a miss beat 53 other ideas), so it gets its own moment instead of a zero.
- */
-function ComebackBanner({ name }: { name: string }) {
-  return (
-    <Animated.View entering={FadeInDown.duration(350)}>
-      <Card accent={color.green} style={{ marginBottom: space.lg }}>
-        <Txt variant="bodyStrong" c={color.green}>
-          You&apos;re back on {name}.
-        </Txt>
-        <Txt variant="small" c={color.textMuted} style={{ marginTop: 3 }}>
-          Coming back is the habit. Day one of the next run starts now.
-        </Txt>
-      </Card>
-    </Animated.View>
-  );
-}
-
-/** A finished (or resting) item: one quiet line. */
-function DoneRow({
-  title,
-  detail,
-  accent,
-  faded,
-  onPress,
-}: {
-  title: string;
-  detail: string;
-  accent: string;
-  faded?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={() => {
-        void Haptics.selectionAsync();
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${detail}`}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space.md,
-        paddingVertical: space.md,
-        paddingHorizontal: space.lg,
-        borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: color.border,
-      }}
-    >
-      {faded ? (
-        <View
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: 4,
-            backgroundColor: accent,
-          }}
-        />
-      ) : (
-        <Ionicons name="checkmark-circle" size={18} color={accent} />
-      )}
-      <Txt
-        variant="body"
-        c={color.textMuted}
-        style={[
-          { flex: 1 },
-          faded ? null : { textDecorationLine: "line-through" },
-        ]}
-        numberOfLines={1}
-      >
-        {title}
-      </Txt>
-      <Txt variant="small" c={color.textFaint} style={{ fontSize: 12 }}>
-        {detail}
-      </Txt>
-    </Pressable>
-  );
-}
-
-/** A collapsed group with a count. Hidden entirely when empty. */
-function Folded({
-  icon,
-  label,
-  count,
-  accent = color.textFaint,
-  children,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  count: number;
-  accent?: string;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  if (count === 0) return null;
-
-  return (
-    <View style={{ marginTop: space.xl }}>
-      <Pressable
-        onPress={() => {
-          void Haptics.selectionAsync();
-          setOpen((v) => !v);
-        }}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        hitSlop={8}
-        style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}
-      >
-        <Ionicons name={icon} size={15} color={accent} />
-        <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
-          {label}
-        </Txt>
-        <Ionicons
-          name={open ? "chevron-up" : "chevron-down"}
-          size={15}
-          color={color.textFaint}
-        />
-      </Pressable>
-
-      {open ? (
-        <Animated.View
-          entering={FadeInDown.duration(220)}
-          style={{ gap: space.sm, marginTop: space.md }}
-        >
-          {children}
-        </Animated.View>
-      ) : null}
-    </View>
-  );
-}
-
-// ─── How are you feeling? ─────────────────────────────────────────────────────
-/**
- * The check-in as a to-do. Closed it's one row; tapping it opens the five
- * faces in place, and picking one saves and folds the row into Done. It
- * writes through the check-in route, so a face tapped here and a journal
- * written tonight edit the same day.
- */
-function FeelingTask({
-  onSubmit,
-}: {
-  onSubmit: (mood: number) => Promise<void>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  const onPick = async (i: number) => {
-    setPicked(i);
-    setFailed(false);
-    try {
-      await onSubmit(MOOD_VALUES[i]);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
-      setPicked(null);
-      setFailed(true);
-    }
-  };
-
-  if (!open) {
-    return (
-      <TaskRow
-        icon="heart-outline"
-        accent={color.purple}
-        title="How are you feeling?"
-        subtitle="One tap"
-        onPress={() => setOpen(true)}
-      />
-    );
-  }
-
-  return (
-    <Animated.View entering={FadeIn.duration(200)}>
-      <Card style={{ padding: space.lg }}>
-        <Txt variant="bodyStrong" style={{ marginBottom: space.md }}>
-          How are you feeling?
-        </Txt>
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          {MOODS.map((m, i) => {
-            const active = picked === i;
-            return (
-              <PressCard
-                key={m.label}
-                accent={active ? m.accent : undefined}
-                haptic="medium"
-                disabled={picked !== null}
-                onPress={() => void onPick(i)}
+            leading={
+              <View
                 style={{
-                  flex: 1,
-                  marginHorizontal: 3,
-                  paddingVertical: space.md,
-                  paddingHorizontal: 0,
-                  alignItems: "center",
-                  backgroundColor: active
-                    ? tint(m.accent, 0.12)
-                    : "transparent",
-                  borderColor: active ? tint(m.accent, 0.32) : "transparent",
-                  shadowOpacity: 0,
-                  elevation: 0,
+                  width: 24,
+                  height: 24,
+                  borderRadius: 12,
+                  borderWidth: 1.5,
+                  borderColor: categoryColor[h.category],
                 }}
-              >
-                <Txt variant="heading" style={{ fontSize: 26 }}>
-                  {m.emoji}
-                </Txt>
-                <Txt
-                  variant="small"
-                  c={active ? m.accent : color.textFaint}
-                  style={{ marginTop: 4, fontSize: 11 }}
-                >
-                  {m.label}
-                </Txt>
-              </PressCard>
-            );
-          })}
-        </View>
-        {failed ? (
-          <Txt variant="small" c={color.red} style={{ marginTop: space.md }}>
-            Couldn&apos;t save that. Try again.
-          </Txt>
-        ) : null}
-      </Card>
-    </Animated.View>
+              />
+            }
+            trailing={
+              <Txt variant="small" c={color.textMuted}>
+                Mark done
+              </Txt>
+            }
+            accessibilityLabel={`Mark ${h.name} done for yesterday`}
+          />
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -1345,234 +950,87 @@ const AWAY_WORDS: Record<string, string> = {
 };
 
 /** While away: the habits are paused and nothing counts against them. */
-function AwayBanner({ away, onBack }: { away: RemoteAway; onBack: () => void }) {
+function AwayNote({ away, onBack }: { away: RemoteAway; onBack: () => void }) {
   const until = away.endsOn
-    ? ` until ${new Date(`${away.endsOn}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`
+    ? ` until ${new Date(`${away.endsOn}T12:00:00Z`).toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      })}`
     : "";
-  const due = away.endsOn && away.endsOn <= today();
+  const back = away.endsOn && away.endsOn <= today();
   return (
-    <Card accent={color.blue} style={{ marginBottom: space.lg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <Ionicons name="airplane-outline" size={20} color={color.blue} />
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">
-            {due ? "Welcome back" : `${AWAY_WORDS[away.reason] ?? AWAY_WORDS.other}${until}`}
-          </Txt>
-          <Txt variant="small" c={color.textMuted}>
-            {due
-              ? "Ready to pick your habits back up? Nothing counted while you were gone."
-              : `${away.habits.length} habit${away.habits.length === 1 ? "" : "s"} paused. Nothing counts as missed.`}
-          </Txt>
-        </View>
-      </View>
-      <Button label="I'm back" variant="secondary" accent={color.blue} onPress={onBack} style={{ marginTop: space.md }} />
-    </Card>
+    <View style={{ marginTop: space.xl }}>
+      <Note
+        title={back ? "Welcome back" : `${AWAY_WORDS[away.reason] ?? AWAY_WORDS.other}${until}`}
+        body={
+          back
+            ? "Ready to pick your habits back up? Nothing counted while you were gone."
+            : `${away.habits.length} habit${away.habits.length === 1 ? "" : "s"} paused. Nothing counts as missed.`
+        }
+        actions={[{ label: "I'm back", onPress: onBack }]}
+      />
+    </View>
   );
 }
 
-function GoingAwayCard({ onOpen }: { onOpen: () => void }) {
+// ─── Notes ────────────────────────────────────────────────────────────────────
+
+/** A short note on the page: a heading, a sentence, and its actions as text. */
+function Note({
+  title,
+  body,
+  actions,
+}: {
+  title: string;
+  body: string;
+  actions: { label: string; onPress: () => void; muted?: boolean }[];
+}) {
   return (
-    <PressCard onPress={onOpen} style={{ padding: space.lg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <Ionicons name="airplane-outline" size={20} color={color.textMuted} />
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">Going away?</Txt>
-          <Txt variant="small" c={color.textMuted}>
-            Travel, illness, a new baby. Pause everything so nothing counts as missed.
-          </Txt>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={color.textFaint} />
+    <View style={{ gap: space.sm }}>
+      <Txt variant="heading">{title}</Txt>
+      <Txt variant="body" c={color.textMuted}>
+        {body}
+      </Txt>
+      <View style={{ flexDirection: "row", gap: space.xl, marginTop: space.xs }}>
+        {actions.map((a) => (
+          <TextLink key={a.label} label={a.label} muted={a.muted} onPress={a.onPress} />
+        ))}
       </View>
-    </PressCard>
+    </View>
   );
 }
 
-// ─── For you ──────────────────────────────────────────────────────────────────
-
-/** The way into the simulator: proof that there's more than one route. */
-function SimulateCard({ onOpen }: { onOpen: () => void }) {
-  return (
-    <PressCard onPress={onOpen} accent={color.blue} style={{ padding: space.lg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <Ionicons name="git-branch-outline" size={20} color={color.blue} />
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong">How habits form</Txt>
-          <Txt variant="small" c={color.textMuted}>
-            Six people, one habit, very different routes. Watch 90 days or 9 months play out.
-          </Txt>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={color.textFaint} />
-      </View>
-    </PressCard>
-  );
-}
 /**
  * Asks for notifications once there's something worth being reminded of,
- * rather than at launch. Hidden once allowed, or once the OS won't ask again.
+ * rather than at launch. Gone once allowed, or once the OS won't ask again.
  */
-function RemindersPrompt({
-  reminderHabits,
-}: {
-  reminderHabits: ReminderHabit[];
-}) {
+function useReminderAsk(reminderHabits: ReminderHabit[]) {
   const api = useApi();
   const [show, setShow] = useState(false);
-  const worthIt = reminderHabits.some(
-    (h) => h.reminderEnabled && h.timeWindow !== "anytime",
-  );
+  const worthIt = reminderHabits.some((h) => h.reminderEnabled && h.timeWindow !== "anytime");
 
   useEffect(() => {
     if (!worthIt) return;
     void canAskForNotifications().then(setShow);
   }, [worthIt]);
 
-  if (!show || !worthIt) return null;
-
   const enable = async () => {
     const granted = await requestNotificationPermission();
     setShow(false);
     if (!granted) return;
-    await api
-      .updateProfile({ preferences: { habitReminders: true } })
-      .catch(() => {});
+    await api.updateProfile({ preferences: { habitReminders: true } }).catch(() => {});
     const now = new Date();
-    await syncHabitReminders(
-      plannedReminders(
-        reminderHabits,
-        today(),
-        now.getHours() * 60 + now.getMinutes(),
-      ),
-    );
+    await syncHabitReminders(plannedReminders(reminderHabits, today(), now.getHours() * 60 + now.getMinutes()));
   };
 
-  return (
-    <Card accent={color.amber}>
-      <View style={{ flexDirection: "row", gap: space.md }}>
-        <Ionicons name="notifications-outline" size={18} color={color.amber} />
-        <View style={{ flex: 1, gap: space.sm }}>
-          <Txt variant="bodyStrong" c={color.amber}>
-            Want a nudge at the right moment?
-          </Txt>
-          <Txt variant="small" c={color.textMuted}>
-            One reminder when each habit&apos;s part of the day starts, in your
-            words, with a Done button right on it. Nothing for habits
-            you&apos;ve already done.
-          </Txt>
-          <Pressable
-            onPress={() => void enable()}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Txt variant="small" c={color.amber} style={{ fontWeight: "700" }}>
-              Turn on reminders →
-            </Txt>
-          </Pressable>
-        </View>
-      </View>
-    </Card>
-  );
+  return { show: show && worthIt, enable, dismiss: () => setShow(false) };
 }
 
-/**
- * Once a habit has held for two weeks, offers to drop its reminder. Leaning
- * on a reminder keeps a habit going but can stop it becoming automatic, so
- * the goal is a habit that no longer needs one.
- */
-function FadeTip({
-  habits,
-  onTurnOff,
-}: {
-  habits: Habit[];
-  onTurnOff: (h: Habit) => void;
-}) {
-  const [kept, setKept] = useState<string[]>([]);
-  const habit = habits.find(
-    (h) => shouldOfferToFade(h) && !kept.includes(h.id),
-  );
-  if (!habit) return null;
+// ─── Numbers ──────────────────────────────────────────────────────────────────
 
-  return (
-    <Card accent={color.teal}>
-      <View style={{ flexDirection: "row", gap: space.md }}>
-        <Ionicons name="leaf-outline" size={18} color={color.teal} />
-        <View style={{ flex: 1, gap: space.sm }}>
-          <Txt variant="bodyStrong" c={color.teal}>
-            {habit.name} is holding steady
-          </Txt>
-          <Txt variant="small" c={color.textMuted}>
-            You might not need the reminder anymore. Want to try without it?
-          </Txt>
-          <View style={{ flexDirection: "row", gap: space.lg }}>
-            <Pressable
-              onPress={() => onTurnOff(habit)}
-              accessibilityRole="button"
-              hitSlop={8}
-            >
-              <Txt variant="small" c={color.teal} style={{ fontWeight: "700" }}>
-                Turn it off
-              </Txt>
-            </Pressable>
-            <Pressable
-              onPress={() => setKept((k) => [...k, habit.id])}
-              accessibilityRole="button"
-              hitSlop={8}
-            >
-              <Txt variant="small" c={color.textFaint}>
-                Keep it
-              </Txt>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Card>
-  );
-}
-
-/**
- * Shown only when a habit is actually slipping: due, no current streak, and
- * kept under half the time. A permanent tip card is one more thing to read
- * every day; this one appears when it has something to say.
- */
-function SlippingTip({
-  habits,
-  onResize,
-}: {
-  habits: Habit[];
-  onResize: (id: string) => void;
-}) {
-  const slipping = habits.find(
-    (h) => h.streak === 0 && h.consistency !== null && h.consistency < 0.5,
-  );
-  if (!slipping) return null;
-
-  return (
-    <Card accent={color.blue}>
-      <View style={{ flexDirection: "row", gap: space.md }}>
-        <Ionicons name="bulb-outline" size={18} color={color.blue} />
-        <View style={{ flex: 1, gap: space.sm }}>
-          <Txt variant="bodyStrong" c={color.blue}>
-            {slipping.name} keeps slipping
-          </Txt>
-          <Txt variant="small" c={color.textMuted}>
-            Want to make it smaller? A two-minute version you actually do beats
-            a bigger one you skip.
-          </Txt>
-          <Pressable
-            onPress={() => onResize(slipping.id)}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Txt variant="small" c={color.blue} style={{ fontWeight: "700" }}>
-              Resize it →
-            </Txt>
-          </Pressable>
-        </View>
-      </View>
-    </Card>
-  );
-}
-
-function StatsStrip({
+/** Three figures set in type, no tiles. An em dash where there's no data yet. */
+function Figures({
   bestStreak,
   periodAverage,
   periodLabel,
@@ -1583,99 +1041,53 @@ function StatsStrip({
   periodLabel: string;
   todayScore: number | null;
 }) {
-  const tiles = [
+  const figures = [
     ...(bestStreak === null
       ? []
-      : [
-          {
-            label: "Best streak",
-            value: bestStreak > 0 ? `${bestStreak}d` : "—",
-            accent: color.amber,
-          },
-        ]),
-
-    {
-      label: periodLabel,
-      value: periodAverage === null ? "—" : String(periodAverage),
-      accent: color.teal,
-    },
-    {
-      label: "Today",
-      value: todayScore === null ? "—" : String(todayScore),
-      accent: color.green,
-    },
+      : [{ label: "Best run", value: bestStreak > 0 ? `${bestStreak}` : "—", unit: bestStreak > 0 ? "days" : "" }]),
+    { label: periodLabel, value: periodAverage === null ? "—" : String(periodAverage), unit: "" },
+    { label: "Today", value: todayScore === null ? "—" : String(todayScore), unit: "" },
   ];
   return (
-    <View style={{ flexDirection: "row", gap: space.md }}>
-      {tiles.map((t) => (
-        <Card
-          key={t.label}
-          style={{ flex: 1, padding: space.lg, alignItems: "flex-start" }}
+    <View style={{ flexDirection: "row" }}>
+      {figures.map((f) => (
+        <View
+          key={f.label}
+          style={{ flex: 1 }}
+          accessible
+          accessibilityLabel={`${f.label}: ${f.value === "—" ? "no data yet" : `${f.value} ${f.unit}`}`}
         >
-          <Txt variant="heading" c={t.accent}>
-            {t.value}
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+            <Txt variant="figure">{f.value}</Txt>
+            {f.unit ? (
+              <Txt variant="small" c={color.textMuted}>
+                {f.unit}
+              </Txt>
+            ) : null}
+          </View>
+          <Txt variant="small" c={color.textMuted}>
+            {f.label}
           </Txt>
-          <Txt
-            variant="small"
-            c={color.textFaint}
-            style={{ marginTop: 2, fontSize: 12 }}
-          >
-            {t.label}
-          </Txt>
-        </Card>
+        </View>
       ))}
     </View>
   );
 }
 
+// ─── Empty ────────────────────────────────────────────────────────────────────
+
 /**
- * The real empty state.
- *
- * This screen used to seed five habits on first load so it never looked bare.
- * That made the app feel populated and quietly capped everyone at the same
- * five forever. An empty list that points at three ways to build the first
- * habit is both more honest and more useful.
+ * The real empty state. No seeded habits: an empty list that points at one
+ * way in is more honest than a populated one nobody chose.
  */
 function NoHabitsYet({ onStart }: { onStart: () => void }) {
   return (
-    <Animated.View
-      entering={FadeInDown.duration(450)}
-      style={{ marginBottom: space.md }}
-    >
-      <Card style={{ alignItems: "center", paddingVertical: space.xxl }}>
-        <View
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: radius.lg,
-            backgroundColor: tint(color.amber, 0.12),
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: space.lg,
-          }}
-        >
-          <Ionicons name="leaf-outline" size={26} color={color.amber} />
-        </View>
-        <Txt variant="heading" style={{ textAlign: "center" }}>
-          No habits yet
-        </Txt>
-        <Txt
-          variant="small"
-          c={color.textMuted}
-          style={{ textAlign: "center", marginTop: space.sm, maxWidth: 280 }}
-        >
-          Start with one. Kinextion can suggest something from what it already
-          knows about you, work it out with you in conversation, or get out of
-          the way while you write your own.
-        </Txt>
-        <Button
-          label="Build your first habit"
-          icon="add"
-          accent={color.amber}
-          style={{ marginTop: space.xl, alignSelf: "stretch" }}
-          onPress={onStart}
-        />
-      </Card>
+    <Animated.View entering={FadeInDown.duration(motion.slow)} style={{ marginTop: space.xl, gap: space.xl }}>
+      <Txt variant="body" c={color.textMuted}>
+        Kinextion can suggest one from what it already knows about you, work one out with you in conversation, or stay
+        out of the way while you write your own.
+      </Txt>
+      <Button label="Build your first habit" onPress={onStart} />
     </Animated.View>
   );
 }
@@ -1684,13 +1096,10 @@ function NoHabitsYet({ onStart }: { onStart: () => void }) {
 function notTodayDetail(h: Habit): string {
   if (h.status === "paused") return "Paused";
   if (h.startsOn && h.startsOn > today()) {
-    const day = new Date(`${h.startsOn}T12:00:00Z`).toLocaleDateString(
-      undefined,
-      {
-        weekday: "long",
-        timeZone: "UTC",
-      },
-    );
+    const day = new Date(`${h.startsOn}T12:00:00Z`).toLocaleDateString(undefined, {
+      weekday: "long",
+      timeZone: "UTC",
+    });
     return `Starts ${day}`;
   }
   return h.frequency === "weekly" ? "Done this week" : h.scheduleLabel;

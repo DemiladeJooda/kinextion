@@ -11,11 +11,10 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { AUTO_LOG_OPTIONS, PROVIDER_LABEL, type AutoLog, type CommunityDetail } from "@kinextion/shared";
 
-import { Card, Chip, Label, Txt } from "./ui";
+import { Chip, Divider, Txt } from "./ui";
 import { useApi } from "../hooks/useApi";
 import type { IntegrationsList } from "../services";
 import { PHONE_HEALTH, healthSource } from "../lib/health";
@@ -24,12 +23,10 @@ import { color, space } from "../theme";
 export function HabitConnections({
   habitId,
   autoLog,
-  accent,
   onAutoLog,
 }: {
   habitId: string;
   autoLog: AutoLog | null;
-  accent: string;
   onAutoLog: (next: AutoLog | null) => Promise<void>;
 }) {
   const api = useApi();
@@ -90,18 +87,10 @@ export function HabitConnections({
   };
 
   return (
-    <View style={{ gap: space.md, marginTop: space.xxl }}>
-      <Card>
-        <View style={{ flexDirection: "row", gap: space.md, alignItems: "center" }}>
-          <Ionicons name="sync-outline" size={18} color={color.teal} />
-          <Label>Log it automatically</Label>
-        </View>
-        <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
-          When a connected service sees it happen, it&apos;s ticked for you. You&apos;ll always see it was logged
-          automatically, and you can undo it.
-        </Txt>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md }}>
-          <Chip label="Off" accent={color.text} selected={!rule} onPress={() => void chooseRule(null)} />
+    <View>
+      <Section title="Log it automatically" body="When a connected service sees it happen, it's ticked for you. You'll always see it was logged automatically, and you can undo it.">
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+          <Chip label="Off" selected={!rule} onPress={() => void chooseRule(null)} />
           {AUTO_LOG_OPTIONS.filter(
             (o) => !(o.provider === "apple_health" || o.provider === "health_connect") || o.provider === PHONE_HEALTH?.provider
           ).map((o) => {
@@ -111,53 +100,60 @@ export function HabitConnections({
             return (
               <Chip
                 key={`${o.provider}-${o.metric}`}
-                label={ready ? o.label : `${o.label} · connect`}
-                accent={color.teal}
+                label={ready ? o.label : `${o.label}, connect first`}
                 selected={isOn}
                 onPress={() =>
-                  ready
-                    ? void chooseRule({ provider: o.provider, metric: o.metric })
-                    : router.push("/(tabs)/profile" as never)
+                  ready ? void chooseRule({ provider: o.provider, metric: o.metric }) : router.push("/(tabs)/profile" as never)
                 }
               />
             );
           })}
         </View>
         {rule ? (
-          <Txt variant="small" c={color.textFaint} style={{ marginTop: space.sm }}>
+          <Txt variant="small" c={color.textMuted}>
             {(() => {
               const o = AUTO_LOG_OPTIONS.find((x) => x.provider === rule.provider && x.metric === rule.metric);
-              return o
-                ? `Counts from ${(rule.min ?? o.defaultMin).toLocaleString("en-US")} ${o.unit} on ${PROVIDER_LABEL[o.provider]}.`
-                : null;
+              return o ? `Counts from ${(rule.min ?? o.defaultMin).toLocaleString("en-US")} ${o.unit} on ${PROVIDER_LABEL[o.provider]}.` : null;
             })()}
           </Txt>
         ) : null}
-      </Card>
+      </Section>
 
       {communities.length ? (
-        <Card>
-          <View style={{ flexDirection: "row", gap: space.md, alignItems: "center" }}>
-            <Ionicons name="people-outline" size={18} color={accent} />
-            <Label>Build it with your community</Label>
-          </View>
-          <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
-            Members see this habit and which days you did it this week. No streaks, no rankings.
-          </Txt>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md }}>
+        <Section title="Build it with your community" body="Members see this habit and which days you did it this week. No streaks, no rankings.">
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
             {communities.map((c) => (
               <Chip
                 key={c.community.id}
                 label={c.community.name}
                 icon={shared.has(c.community.id) ? "checkmark" : undefined}
-                accent={accent}
                 selected={shared.has(c.community.id)}
                 onPress={() => void toggleShare(c.community.id)}
               />
             ))}
           </View>
-        </Card>
+        </Section>
       ) : null}
+    </View>
+  );
+}
+
+/** A section on the page: hairline, a heading, a line of context, the choices. */
+function Section({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
+  return (
+    <View style={{ marginTop: space.xxxl }}>
+      <Divider />
+      <View style={{ paddingTop: space.xxl, gap: space.md }}>
+        <View>
+          <Txt variant="heading" accessibilityRole="header">
+            {title}
+          </Txt>
+          <Txt variant="small" c={color.textMuted} style={{ marginTop: space.xs }}>
+            {body}
+          </Txt>
+        </View>
+        {children}
+      </View>
     </View>
   );
 }

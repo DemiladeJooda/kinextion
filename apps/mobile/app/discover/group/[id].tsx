@@ -13,7 +13,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
-import { AuroraBackdrop, Badge, Button, Card, Label, ScreenHeader, Txt } from "../../../components/ui";
+import { Badge, Button, Card, Label, ScreenHeader, Txt } from "../../../components/ui";
 import { useApi } from "../../../hooks/useApi";
 import type { RemoteNearbyGroup } from "../../../services";
 import { color, radius, space, tint } from "../../../theme";
@@ -72,7 +72,6 @@ export default function NearbyGroupDetailScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={meta.accent} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

@@ -6,7 +6,6 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
 import {
-  AuroraBackdrop,
   Card,
   EmptyState,
   PressCard,
@@ -139,7 +138,6 @@ export default function TherapistScreen() {
         }}
       />
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
-        <AuroraBackdrop accent={color.purple} />
         <ScrollView
           contentContainerStyle={{
             padding: space.xl,
@@ -189,7 +187,7 @@ export default function TherapistScreen() {
                     false: "rgba(255,255,255,0.08)",
                     true: tint(color.purple, 0.45),
                   }}
-                  thumbColor={categories[c.key] ? color.purple : "#64748B"}
+                  thumbColor={categories[c.key] ? color.purple : color.textFaint}
                 />
               </View>
             ))}

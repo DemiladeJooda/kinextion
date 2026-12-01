@@ -35,6 +35,7 @@ export async function buildExport(userId: string) {
     scores,
     conversations,
     memoryFacts,
+    investigations,
     integrations,
     wearableMetrics,
     therapistShare,
@@ -63,6 +64,7 @@ export async function buildExport(userId: string) {
       include: { messages: { select: { role: true, content: true, createdAt: true }, orderBy: { createdAt: "asc" } } },
     }),
     prisma.memoryFact.findMany({ where }),
+    prisma.investigation.findMany({ where, orderBy: { createdAt: "asc" } }),
     prisma.integration.findMany({
       where,
       select: { provider: true, status: true, lastSyncedAt: true, createdAt: true },
@@ -103,6 +105,8 @@ export async function buildExport(userId: string) {
     scores,
     conversations,
     memoryFacts,
+    /** What you and the guides were working out, what was tried, and how it went. */
+    investigations,
     connections: { integrations, dailyReadings: wearableMetrics },
     therapist: { share: therapistShare, reports: therapistReports },
     communities: {

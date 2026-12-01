@@ -14,7 +14,6 @@ import { Ionicons } from "@expo/vector-icons";
 import type { CycleResultView, RoomView, TopicView } from "@kinextion/shared";
 
 import {
-  AuroraBackdrop,
   BackButton,
   SkeletonCard,
   Button,
@@ -69,7 +68,6 @@ export default function RoomScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
-      <AuroraBackdrop accent={color.teal} />
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}
         showsVerticalScrollIndicator={false}

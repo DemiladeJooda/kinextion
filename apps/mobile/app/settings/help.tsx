@@ -21,7 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { CRISIS_RESOURCES } from "@kinextion/ai-core";
 
-import { AuroraBackdrop, Card, Label, PressCard, ScreenHeader, Txt } from "../../components/ui";
+import { Card, Label, PressCard, ScreenHeader, Txt } from "../../components/ui";
 import { color, radius, space, tint } from "../../theme";
 
 /** What the guides are and aren't — the same boundaries their prompts carry. */
@@ -56,7 +56,6 @@ export default function HelpScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.red} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

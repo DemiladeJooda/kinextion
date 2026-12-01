@@ -228,22 +228,32 @@ export function GraduateCard({
 
 // ─── The habit page ───────────────────────────────────────────────────────────
 
-const CELL_STYLE: Record<
-  DayCell,
-  { fill: (accent: string) => string; border?: boolean }
-> = {
+/**
+ * A missed day is information, not a failure (docs/design-system.md), so it
+ * is never red: it's a faint mark, distinct from a rest day and from days
+ * that haven't happened yet.
+ */
+const CELL_STYLE: Record<DayCell, { fill: (accent: string) => string; border?: boolean }> = {
   done: { fill: (a) => a },
   minimum: { fill: (a) => tint(a, 0.45) },
-  rest: { fill: () => "rgba(255,255,255,0.14)" },
-  missed: { fill: () => tint(color.red, 0.45) },
+  rest: { fill: () => tint(color.text, 0.14) },
+  missed: { fill: () => tint(color.text, 0.05) },
   off: { fill: () => "transparent", border: true },
   future: { fill: () => "transparent", border: true },
   before: { fill: () => "transparent" },
 };
 
+const LEGEND: ReadonlyArray<readonly [string, (accent: string) => string]> = [
+  ["Done", (a) => a],
+  ["Tiny version", (a) => tint(a, 0.45)],
+  ["Rest", () => tint(color.text, 0.14)],
+  ["Not done", () => tint(color.text, 0.05)],
+];
+
 /**
  * Twelve weeks at a glance, the numbers that never drop to zero after one
  * bad day, where it is on the formation arc, and the automaticity curve.
+ * On the page: serif figures, the calendar, the curve. No cards.
  */
 export function HabitProgress({
   habit,
@@ -266,46 +276,34 @@ export function HabitProgress({
     12,
   );
   const latest = habit.automaticity.at(-1)?.score ?? null;
+  const unit = habit.streakUnit === "week" ? "week" : "day";
 
-  const stats = [
-    {
-      label: "Streak",
-      value: habit.streak
-        ? `${habit.streak}${habit.streakUnit === "week" ? "w" : "d"}`
-        : "—",
-    },
-    { label: "Best", value: habit.bestStreak ? String(habit.bestStreak) : "—" },
-    {
-      label: "This month",
-      value: habit.month.due ? `${habit.month.kept}/${habit.month.due}` : "—",
-    },
-    {
-      label: "Kept",
-      value:
-        habit.consistency === null
-          ? "—"
-          : `${Math.round(habit.consistency * 100)}%`,
-    },
-  ].filter((s) => showStreaks || (s.label !== "Streak" && s.label !== "Best"));
+  // The month count leads: it never drops to zero after one bad day.
+  const figures = [
+    habit.month.due ? { value: `${habit.month.kept}/${habit.month.due}`, label: "this month" } : null,
+    habit.consistency === null ? null : { value: `${Math.round(habit.consistency * 100)}%`, label: "kept overall" },
+    showStreaks && habit.streak ? { value: String(habit.streak), label: `${unit}${habit.streak === 1 ? "" : "s"} running` } : null,
+    showStreaks && habit.bestStreak ? { value: String(habit.bestStreak), label: "best run" } : null,
+  ].filter((f): f is { value: string; label: string } => f !== null);
 
   return (
-    <View style={{ gap: space.md }}>
-      <Card>
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          {stats.map((s) => (
-            <View key={s.label} style={{ alignItems: "center", flex: 1 }}>
-              <Txt variant="heading" c={accent}>
-                {s.value}
+    <View>
+      {figures.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space.xxl, rowGap: space.lg }}>
+          {figures.map((f) => (
+            <View key={f.label} accessible accessibilityLabel={`${f.value} ${f.label}`}>
+              <Txt variant="figure" style={{ fontSize: 36, lineHeight: 40 }}>
+                {f.value}
               </Txt>
-              <Txt variant="small" c={color.textFaint} style={{ fontSize: 11 }}>
-                {s.label}
+              <Txt variant="small" c={color.textMuted}>
+                {f.label}
               </Txt>
             </View>
           ))}
         </View>
-      </Card>
+      ) : null}
 
-      <Card>
+      <View style={{ marginTop: space.xxxl }}>
         <Label>Last 12 weeks</Label>
         <View style={{ flexDirection: "row", gap: 4, marginTop: space.md }}>
           {weeks.map((w) => (
@@ -315,7 +313,7 @@ export function HabitProgress({
                 return (
                   <View
                     key={d.day}
-                    accessibilityLabel={`${d.day}: ${d.cell}`}
+                    accessibilityLabel={`${d.day}: ${d.cell === "missed" ? "not done" : d.cell}`}
                     style={{
                       aspectRatio: 1,
                       borderRadius: 3,
@@ -329,60 +327,26 @@ export function HabitProgress({
             </View>
           ))}
         </View>
-        <View
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: space.md,
-            marginTop: space.md,
-          }}
-        >
-          {(
-            [
-              ["Done", accent],
-              ["Tiny version", tint(accent, 0.45)],
-              ["Rest", "rgba(255,255,255,0.14)"],
-              ["Missed", tint(color.red, 0.45)],
-            ] as const
-          ).map(([label, fill]) => (
-            <View
-              key={label}
-              style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
-            >
-              <View
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 2,
-                  backgroundColor: fill,
-                }}
-              />
-              <Txt variant="small" c={color.textFaint} style={{ fontSize: 11 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.lg, marginTop: space.md }}>
+          {LEGEND.map(([label, fill]) => (
+            <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: fill(accent) }} />
+              <Txt variant="small" c={color.textMuted}>
                 {label}
               </Txt>
             </View>
           ))}
         </View>
-      </Card>
+      </View>
 
-      <Card>
+      <View style={{ marginTop: space.xxxl }}>
         <Label>How automatic it feels</Label>
-        <Txt
-          variant="small"
-          c={color.textMuted}
-          style={{ marginTop: space.sm }}
-        >
+        <Txt variant="body" c={color.textMuted} style={{ marginTop: space.sm }}>
           {formationNote(habit.startDate, todayKey, latest)}
         </Txt>
         {habit.automaticity.length ? (
           <View
-            style={{
-              flexDirection: "row",
-              alignItems: "flex-end",
-              gap: 6,
-              height: 64,
-              marginTop: space.md,
-            }}
+            style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: 64, marginTop: space.lg }}
             accessibilityLabel={`Automaticity scores: ${habit.automaticity.map((p) => p.score).join(", ")} out of 7`}
           >
             {habit.automaticity.slice(-12).map((p) => (
@@ -391,26 +355,18 @@ export function HabitProgress({
                 style={{
                   flex: 1,
                   height: `${(p.score / SRBAI_MAX) * 100}%`,
-                  borderRadius: 3,
-                  backgroundColor: tint(
-                    accent,
-                    0.35 + (p.score / SRBAI_MAX) * 0.6,
-                  ),
+                  borderRadius: 2,
+                  backgroundColor: tint(accent, 0.35 + (p.score / SRBAI_MAX) * 0.6),
                 }}
               />
             ))}
           </View>
         ) : (
-          <Txt
-            variant="small"
-            c={color.textFaint}
-            style={{ marginTop: space.sm }}
-          >
-            A quick weekly check starts after the first week, right after you
-            tick it.
+          <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
+            A quick weekly check starts after the first week, right after you tick it.
           </Txt>
         )}
-      </Card>
+      </View>
     </View>
   );
 }

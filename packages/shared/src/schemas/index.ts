@@ -110,6 +110,13 @@ export const userPreferencesSchema = z.object({
   supportPerson: z.enum(["regular", "sometimes", "none", "private"]).optional(),
   doesJournal: z.boolean().optional(),
   currentlyWorkingOut: z.boolean().optional(),
+  /**
+   * Lets the guides read today's and tomorrow's events (titles and times) from
+   * a connected calendar while answering. Read live, never stored. Separate
+   * from connecting the calendar, which on its own shares only the shape of
+   * the day (when it starts, how booked it is, where the gap is).
+   */
+  calendarDetail: z.boolean().optional(),
 });
 
 export type UserPreferencesInput = z.infer<typeof userPreferencesSchema>;

@@ -27,29 +27,21 @@ import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { CHECKIN_TAGS, MAX_CHECKIN_TAGS } from "@kinextion/shared";
 
 import {
-  AuroraBackdrop,
   Button,
   Card,
   Chip,
   Field,
   Label,
   Notice,
-  PressCard,
   Scale,
   ScreenHeader,
   Txt,
 } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { useAppState } from "../../lib/store";
-import { color, radius, space, tint } from "../../theme";
+import { MoodPicker } from "../../components/MoodPicker";
+import { color, radius, space } from "../../theme";
 
-const MOODS = [
-  { emoji: "😞", label: "Rough", value: 2, accent: color.red },
-  { emoji: "😐", label: "Flat", value: 4, accent: color.amber },
-  { emoji: "🙂", label: "Okay", value: 6, accent: color.blue },
-  { emoji: "😄", label: "Good", value: 8, accent: color.green },
-  { emoji: "🤩", label: "Great", value: 10, accent: color.purple },
-] as const;
 
 export default function CheckInScreen() {
   const api = useApi();
@@ -171,7 +163,6 @@ export default function CheckInScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.purple} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -197,49 +188,8 @@ export default function CheckInScreen() {
           {/* ── Mood ──────────────────────────────────────────────────────── */}
           <Card>
             <Label>How are you, really?</Label>
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                marginTop: space.md,
-              }}
-            >
-              {MOODS.map((m) => {
-                const active = mood === m.value;
-                return (
-                  <PressCard
-                    key={m.label}
-                    haptic="medium"
-                    onPress={() => setMood(m.value)}
-                    style={{
-                      flex: 1,
-                      marginHorizontal: 3,
-                      paddingVertical: space.md,
-                      paddingHorizontal: 0,
-                      alignItems: "center",
-                      backgroundColor: active
-                        ? tint(m.accent, 0.14)
-                        : "transparent",
-                      borderColor: active
-                        ? tint(m.accent, 0.34)
-                        : "transparent",
-                      shadowOpacity: 0,
-                      elevation: 0,
-                    }}
-                  >
-                    <Txt variant="heading" style={{ fontSize: 26 }}>
-                      {m.emoji}
-                    </Txt>
-                    <Txt
-                      variant="small"
-                      c={active ? m.accent : color.textFaint}
-                      style={{ marginTop: 4, fontSize: 11 }}
-                    >
-                      {m.label}
-                    </Txt>
-                  </PressCard>
-                );
-              })}
+            <View style={{ marginTop: space.lg }}>
+              <MoodPicker value={mood} onPick={setMood} />
             </View>
           </Card>
 

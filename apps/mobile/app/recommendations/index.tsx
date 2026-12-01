@@ -18,7 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { WELLNESS_LABELS } from "@kinextion/shared";
 
-import { AuroraBackdrop, Card, EmptyState, ScreenHeader, Txt } from "../../components/ui";
+import { Card, EmptyState, ScreenHeader, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import type { RecommendationHistory, RemoteRecommendation } from "../../services";
 import { categoryColor, color, radius, space, tint, type Category } from "../../theme";
@@ -62,7 +62,6 @@ export default function RecommendationsScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.pink} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

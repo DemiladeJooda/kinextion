@@ -1,202 +1,78 @@
-import {
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  Switch,
-  View,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+/**
+ * You.
+ *
+ * Who you are here, what Kinextion can see, and the settings. Composed as
+ * sections of rows on the page (docs/design-system.md): no cards, no icon
+ * tiles, colour only where it means something (green: connected, red: the
+ * one destructive action).
+ *
+ * Everything listed here is real. The old "Data sources" switches recorded a
+ * preference for integrations that didn't exist and connected nothing, so
+ * they're gone; Apple Health has its own honest row below.
+ */
+
+import { Alert, Image, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import { useCallback, useEffect, useState } from "react";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { DEMO_MODE, useAuth, useUser } from "../../lib/auth";
 
-import {
-  TAB_BAR_CLEARANCE,
-  AuroraBackdrop,
-  Badge,
-  Card,
-  Notice,
-  PressCard,
-  ScreenHeader,
-  SectionTitle,
-  Txt,
-} from "../../components/ui";
+import { TAB_BAR_CLEARANCE, Divider, Notice, Row, ScreenHeader, SectionTitle, TextLink, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { avatarPortrait } from "../../lib/avatar";
 import { useAppState } from "../../lib/store";
 import type { IntegrationProvider, IntegrationsList } from "../../services";
-import { color, radius, space, tint } from "../../theme";
-import { PhoneHealthCard } from "../../components/PhoneHealthCard";
-
-/**
- * Data sources not covered by the real Integrations feature below — still
- * UI-only until each one ships, labelled as such rather than implying a
- * connection that isn't there.
- */
-const SOURCES = [
-  {
-    id: "health",
-    icon: "heart-outline",
-    label: "Apple Health",
-    detail: "Steps, heart rate, sleep",
-    accent: color.green,
-  },
-] as const;
+import { CalendarDetailSwitch } from "../../components/CalendarDetailSwitch";
+import { ConnectedMark, PhoneHealthRow } from "../../components/PhoneHealthRow";
+import { color, font, space } from "../../theme";
 
 interface ProviderMeta {
   id: IntegrationProvider;
-  icon: keyof typeof Ionicons.glyphMap;
   label: string;
   detail: string;
-  accent: string;
 }
 
-const WEARABLE_PROVIDERS: ReadonlyArray<ProviderMeta> = [
-  {
-    id: "strava",
-    icon: "bicycle-outline",
-    label: "Strava",
-    detail: "Workouts and activity",
-    accent: color.amber,
-  },
-  {
-    id: "whoop",
-    icon: "pulse-outline",
-    label: "Whoop",
-    detail: "Recovery, HRV, resting heart rate",
-    accent: color.red,
-  },
-  {
-    id: "oura",
-    icon: "ellipse-outline",
-    label: "Oura Ring",
-    detail: "Sleep score",
-    accent: color.purple,
-  },
+const FITNESS: ReadonlyArray<ProviderMeta> = [
+  { id: "strava", label: "Strava", detail: "Workouts and activity" },
+  { id: "whoop", label: "Whoop", detail: "Recovery, HRV, resting heart rate" },
+  { id: "oura", label: "Oura Ring", detail: "Sleep score and steps" },
 ];
 
-/** Calendars are listed apart from wearables because the disclosure differs —
- *  see the note under the card about what is and isn't read. */
-const CALENDAR_PROVIDER_META: ReadonlyArray<ProviderMeta> = [
-  {
-    id: "google_calendar",
-    icon: "calendar-outline",
-    label: "Google Calendar",
-    detail: "When your day is booked, and where it isn't",
-    accent: color.blue,
-  },
-  {
-    id: "outlook_calendar",
-    icon: "calendar-number-outline",
-    label: "Outlook Calendar",
-    detail: "When your day is booked, and where it isn't",
-    accent: color.teal,
-  },
+/** Listed apart from fitness because what's read, and the disclosure, differ. */
+const CALENDARS: ReadonlyArray<ProviderMeta> = [
+  { id: "google_calendar", label: "Google Calendar", detail: "When your day is booked, and where it isn't" },
+  { id: "outlook_calendar", label: "Outlook Calendar", detail: "When your day is booked, and where it isn't" },
 ];
 
-/** Life-context, not fitness or a calendar — its own small card. */
-const MUSIC_PROVIDER_META: ReadonlyArray<ProviderMeta> = [
-  {
-    id: "spotify",
-    icon: "musical-notes-outline",
-    label: "Spotify",
-    detail: "Recently played, for Environment Design's mood reading",
-    accent: color.pink,
-  },
-];
+const MUSIC: ReadonlyArray<ProviderMeta> = [{ id: "spotify", label: "Spotify", detail: "Recently played, for reading the mood of your space" }];
 
-/**
- * Settings rows.
- *
- * Every row that renders a chevron now goes somewhere — the four at the top
- * used to look tappable and do nothing, which is a worse experience than not
- * offering them at all. `route` is the screen it opens; the two destructive
- * rows are handled inline instead.
- */
-const SETTINGS: ReadonlyArray<{
-  key: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  accent: string;
-  route?: string;
-}> = [
-  {
-    key: "edit",
-    icon: "person-outline",
-    label: "Edit profile",
-    accent: color.text,
-    route: "/settings/edit",
-  },
-  {
-    key: "about",
-    icon: "earth-outline",
-    label: "About you",
-    accent: color.text,
-    route: "/settings/about",
-  },
-  {
-    key: "notifications",
-    icon: "notifications-outline",
-    label: "Notifications",
-    accent: color.text,
-    route: "/settings/notifications",
-  },
-  {
-    key: "habits",
-    icon: "leaf-outline",
-    label: "Habits & streaks",
-    accent: color.text,
-    route: "/settings/habits",
-  },
-  {
-    key: "privacy",
-    icon: "shield-checkmark-outline",
-    label: "Privacy & data",
-    accent: color.text,
-    route: "/settings/privacy",
-  },
-  {
-    key: "help",
-    icon: "help-circle-outline",
-    label: "Help & support",
-    accent: color.text,
-    route: "/settings/help",
-  },
-  {
-    key: "sign-out",
-    icon: "log-out-outline",
-    label: "Sign out",
-    accent: color.red,
-  },
-  {
-    key: "delete-account",
-    icon: "trash-outline",
-    label: "Delete account",
-    accent: color.red,
-  },
+const SETTINGS: ReadonlyArray<{ key: string; icon: keyof typeof Ionicons.glyphMap; label: string; route: string }> = [
+  { key: "edit", icon: "person-outline", label: "Edit profile", route: "/settings/edit" },
+  { key: "about", icon: "earth-outline", label: "About you", route: "/settings/about" },
+  { key: "notifications", icon: "notifications-outline", label: "Notifications", route: "/settings/notifications" },
+  { key: "habits", icon: "leaf-outline", label: "Habits and streaks", route: "/settings/habits" },
+  { key: "privacy", icon: "shield-checkmark-outline", label: "Privacy and data", route: "/settings/privacy" },
+  { key: "help", icon: "help-circle-outline", label: "Help and support", route: "/settings/help" },
 ];
 
 export default function ProfileScreen() {
   const router = useRouter();
   const api = useApi();
-  const { habits, periodScore } = useAppState();
+  const { habits } = useAppState();
   const { signOut } = useAuth();
   const { user } = useUser();
-  const [connected, setConnected] = useState<Record<string, boolean>>({});
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  const connections = useConnections();
 
   // Best run in the loaded history, not today's, so a 40-day best doesn't
   // read as 0 the morning after one miss.
-  const longestStreak = habits.reduce((m, h) => Math.max(m, h.bestStreak), 0);
-  const displayName =
-    user?.firstName || user?.primaryEmailAddress?.emailAddress || "";
+  const longestRun = habits.reduce((m, h) => Math.max(m, h.bestStreak), 0);
+  const email = user?.primaryEmailAddress?.emailAddress;
+  const displayName = user?.firstName || email || "";
   const initial = displayName ? displayName[0]!.toUpperCase() : "K";
 
   useFocusEffect(
@@ -204,6 +80,12 @@ export default function ProfileScreen() {
       void avatarPortrait().then(setAvatarUri);
     }, [])
   );
+
+  const confirmSignOut = () =>
+    Alert.alert("Sign out?", "Your habits and history stay safe on your account.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Sign out", style: "destructive", onPress: () => void signOut() },
+    ]);
 
   /**
    * Two-step confirmation before an irreversible delete. Both stores require
@@ -219,401 +101,159 @@ export default function ProfileScreen() {
           text: "Delete",
           style: "destructive",
           onPress: () =>
-            Alert.alert(
-              "Are you sure?",
-              "There is no way to recover this data.",
-              [
-                { text: "Keep my account", style: "cancel" },
-                {
-                  text: "Delete everything",
-                  style: "destructive",
-                  onPress: async () => {
-                    try {
-                      await api.deleteAccount();
-                      // Sign-out clears the local session; the AuthGate then
-                      // routes back to sign-in on its own.
-                      await signOut();
-                    } catch {
-                      Alert.alert(
-                        "Couldn't delete your account",
-                        "Something went wrong. Your account is unchanged — please try again.",
-                      );
-                    }
-                  },
+            Alert.alert("Are you sure?", "There is no way to recover this data.", [
+              { text: "Keep my account", style: "cancel" },
+              {
+                text: "Delete everything",
+                style: "destructive",
+                onPress: async () => {
+                  try {
+                    await api.deleteAccount();
+                    // Sign-out clears the local session; the AuthGate then
+                    // routes back to sign-in on its own.
+                    await signOut();
+                  } catch {
+                    Alert.alert("Couldn't delete your account", "Something went wrong. Your account is unchanged. Please try again.");
+                  }
                 },
-              ],
-            ),
+              },
+            ]),
         },
-      ],
+      ]
     );
   };
 
+  const portrait = avatarUri ?? (user?.hasImage && user.imageUrl ? user.imageUrl : null);
+
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: color.bg }}
-      edges={["top"]}
-    >
-      <AuroraBackdrop accent={color.teal} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
       <ScrollView
-        contentContainerStyle={{
-          padding: space.xl,
-          paddingBottom: TAB_BAR_CLEARANCE,
-        }}
+        contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space.xl, paddingBottom: TAB_BAR_CLEARANCE }}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader title="Profile" />
+        <ScreenHeader title="You" />
 
-        {/* Identity card */}
-        <Animated.View entering={FadeInDown.duration(450)}>
-          <Card>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: space.lg,
-              }}
-            >
-              <Pressable onPress={() => router.push("/avatar" as never)}>
-                <LinearGradient
-                  colors={[color.green, color.teal, color.purple]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{
-                    width: 68,
-                    height: 68,
-                    borderRadius: 34,
-                    padding: 2.5,
-                  }}
-                >
-                  <View
-                    style={{
-                      flex: 1,
-                      borderRadius: 32,
-                      backgroundColor: color.surface,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      overflow: "hidden",
-                    }}
-                  >
-                    {avatarUri ? (
-                      <Image
-                        source={{ uri: avatarUri }}
-                        style={{ width: "100%", height: "100%" }}
-                      />
-                    ) : user?.hasImage && user.imageUrl ? (
-                      <Image
-                        source={{ uri: user.imageUrl }}
-                        style={{ width: "100%", height: "100%" }}
-                      />
-                    ) : (
-                      <Txt variant="title" c={color.green}>
-                        {initial}
-                      </Txt>
-                    )}
-                  </View>
-                </LinearGradient>
-              </Pressable>
-              <View style={{ flex: 1 }}>
-                <Txt variant="heading">{displayName || "Kinextion"}</Txt>
-                <Txt
-                  variant="small"
-                  c={color.textMuted}
-                  style={{ marginTop: 2 }}
-                >
-                  {user?.primaryEmailAddress?.emailAddress ??
-                    "Synced across devices"}
-                </Txt>
-                <Pressable
-                  onPress={() => router.push("/avatar" as never)}
-                  hitSlop={8}
-                >
-                  <Txt
-                    variant="small"
-                    c={color.green}
-                    style={{ marginTop: 4, fontWeight: "700" }}
-                  >
-                    {avatarUri ? "Your avatar" : "Create your avatar"}
-                  </Txt>
-                </Pressable>
-              </View>
-            </View>
-
-            <View
-              style={{
-                flexDirection: "row",
-                marginTop: space.xl,
-                gap: space.md,
-              }}
-            >
-              <Stat
-                label="Score"
-                value={
-                  periodScore?.average === null ||
-                  periodScore?.average === undefined
-                    ? "—"
-                    : String(periodScore.average)
-                }
-                accent={color.teal}
-              />
-              <Stat
-                label="Best streak"
-                value={`${longestStreak}d`}
-                accent={color.amber}
-              />
-              <Stat
-                label="Habits"
-                value={String(habits.length)}
-                accent={color.green}
-              />
-            </View>
-          </Card>
-        </Animated.View>
-
-        {/* Wearables & fitness — the real Integrations feature */}
-        <SectionTitle accent={color.amber}>Wearables & fitness</SectionTitle>
-        <PhoneHealthCard />
-        <WearablesCard />
-        <Txt
-          variant="small"
-          c={color.textFaint}
-          style={{ marginTop: space.sm }}
-        >
-          Kinextion reads what's already tracking you, and connects the dots — a
-          missed Strava sync gets caught, and sleep from your ring gets read
-          alongside how you actually showed up that day.
-        </Txt>
-
-        {/* Where connected data actually becomes visible. Sits directly under
-            the wearables card because that's where the question "what did
-            connecting this get me?" is asked. */}
-        <PressCard
-          onPress={() => router.push("/metrics" as never)}
-          accent={color.teal}
-          style={{ marginTop: space.md, padding: space.lg }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: space.md,
-            }}
-          >
-            <View
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: radius.md,
-                backgroundColor: tint(color.teal, 0.14),
+        {/* Who you are here */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.lg }}>
+          <Pressable
+            onPress={() => router.push("/avatar" as never)}
+            accessibilityRole="button"
+            accessibilityLabel={avatarUri ? "Your avatar" : "Create your avatar"}
+            style={({ pressed }) => [
+              {
+                width: 64,
+                height: 64,
+                borderRadius: 32,
+                backgroundColor: color.surface,
+                borderWidth: 1,
+                borderColor: color.border,
                 alignItems: "center",
                 justifyContent: "center",
-              }}
-            >
-              <Ionicons name="stats-chart" size={20} color={color.teal} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Txt variant="bodyStrong">Your data</Txt>
-              <Txt variant="small" c={color.textMuted} style={{ marginTop: 1 }}>
-                Every reading your connected apps have sent, charted.
+                overflow: "hidden",
+              },
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            {portrait ? (
+              <Image source={{ uri: portrait }} style={{ width: "100%", height: "100%" }} />
+            ) : (
+              <Txt variant="title" c={color.textMuted}>
+                {initial}
               </Txt>
+            )}
+          </Pressable>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt variant="title" numberOfLines={1}>
+              {user?.firstName || "Welcome"}
+            </Txt>
+            {email ? (
+              <Txt variant="small" c={color.textMuted} numberOfLines={1}>
+                {email}
+              </Txt>
+            ) : null}
+            <View style={{ marginTop: space.xs, alignSelf: "flex-start" }}>
+              <TextLink label={avatarUri ? "Your avatar" : "Create your avatar"} onPress={() => router.push("/avatar" as never)} />
             </View>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={color.textFaint}
-            />
           </View>
-        </PressCard>
+        </View>
 
-        {/* Calendar — real OAuth, but a different disclosure from a wearable */}
-        <SectionTitle accent={color.blue}>Calendar</SectionTitle>
-        <WearablesCard providers={CALENDAR_PROVIDER_META} />
-        <Txt
-          variant="small"
-          c={color.textFaint}
-          style={{ marginTop: space.sm }}
-        >
-          Connecting a calendar lets Kinextion put habit cues in gaps that are
-          actually free. It reads only the shape of your days — when your first
-          commitment is, how much is booked, and where the longest open block
-          sits. Event titles, people and locations are discarded before anything
-          is saved, and are never sent to the AI.
-        </Txt>
+        {/* Two honest numbers, no tiles. The weekly score lives on Today, where it has context. */}
+        <View style={{ flexDirection: "row", gap: space.xxxl, marginTop: space.xxl }}>
+          <Figure value={String(habits.length)} label={habits.length === 1 ? "habit" : "habits"} />
+          <Figure value={String(longestRun)} label={longestRun === 1 ? "day, longest run" : "days, longest run"} />
+        </View>
 
-        {/* Music — real OAuth, life-context rather than fitness or calendar */}
-        <SectionTitle accent={color.pink}>Music</SectionTitle>
-        <WearablesCard providers={MUSIC_PROVIDER_META} />
-        <Txt
-          variant="small"
-          c={color.textFaint}
-          style={{ marginTop: space.sm }}
-        >
-          Reads your recently played tracks — nothing else about your account,
-          and nothing is posted on your behalf.
-        </Txt>
+        {/* What Kinextion can see */}
+        <View style={{ marginTop: space.section }}>
+          <Txt variant="title" accessibilityRole="header">
+            What your guides can see
+          </Txt>
+          <Txt variant="body" c={color.textMuted} style={{ marginTop: space.sm }}>
+            Only what you connect here. Each one can be disconnected at any time, and what it sent goes with it.
+          </Txt>
+        </View>
 
-        {/* Data sources */}
-        <SectionTitle>Data sources</SectionTitle>
-        <Card padded={false} style={{ paddingVertical: space.xs }}>
-          {SOURCES.map((s, i) => (
-            <View
-              key={s.id}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: space.md,
-                paddingHorizontal: space.lg,
-                paddingVertical: space.md,
-                borderTopWidth: i === 0 ? 0 : 1,
-                borderTopColor: color.border,
-              }}
-            >
-              <View
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: radius.sm,
-                  backgroundColor: tint(s.accent, 0.12),
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Ionicons name={s.icon} size={17} color={s.accent} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Txt variant="body">{s.label}</Txt>
-                <Txt
-                  variant="small"
-                  c={color.textFaint}
-                  style={{ marginTop: 1 }}
-                >
-                  {s.detail}
-                </Txt>
-              </View>
-              <Switch
-                value={!!connected[s.id]}
-                onValueChange={(v) => {
-                  void Haptics.selectionAsync();
-                  setConnected((p) => ({ ...p, [s.id]: v }));
-                }}
-                trackColor={{
-                  false: "rgba(255,255,255,0.08)",
-                  true: tint(s.accent, 0.45),
-                }}
-                thumbColor={connected[s.id] ? s.accent : "#64748B"}
-              />
-            </View>
-          ))}
-        </Card>
-        <Txt
-          variant="small"
-          c={color.textFaint}
-          style={{ marginTop: space.sm }}
-        >
-          Integrations are not live yet — these toggles record your preference
-          so the connection happens the moment each one ships.
-        </Txt>
+        <SectionTitle>Health and fitness</SectionTitle>
+        <Divider />
+        <PhoneHealthRow />
+        <Providers list={FITNESS} connections={connections} />
+        <Row title="Your data" detail="Every reading your connected apps have sent, charted" onPress={() => router.push("/metrics" as never)} divider={false} />
+        <Footnote>Kinextion reads what's already tracking you. Sleep from your ring is read alongside how the day actually went.</Footnote>
 
-        {/* Therapist Starter Pack */}
-        <SectionTitle accent={color.purple}>Wellness support</SectionTitle>
-        <PressCard
+        <SectionTitle>Calendar</SectionTitle>
+        <Divider />
+        <Providers list={CALENDARS} connections={connections} last />
+        <Footnote>
+          Connecting a calendar shares only the shape of your days: when the first thing starts, how much is booked, and where the longest gap is. Titles,
+          people and places are dropped before anything is saved.
+        </Footnote>
+        <CalendarDetailSwitch />
+
+        <SectionTitle>Music</SectionTitle>
+        <Divider />
+        <Providers list={MUSIC} connections={connections} last />
+        <Footnote>Reads your recently played tracks. Nothing else about your account, and nothing is posted for you.</Footnote>
+
+        {connections.error ? (
+          <View style={{ marginTop: space.md }}>
+            <Notice>{connections.error}</Notice>
+          </View>
+        ) : null}
+
+        <SectionTitle style={{ marginTop: space.section }}>Support</SectionTitle>
+        <Divider />
+        <Row
+          title="Therapist starter pack"
+          detail="Share real context with the therapist you already see"
           onPress={() => router.push("/therapist" as never)}
-          accent={color.purple}
-          style={{ padding: space.lg }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: space.md,
-            }}
-          >
-            <View
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: radius.md,
-                backgroundColor: tint(color.purple, 0.14),
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Ionicons
-                name="heart-circle-outline"
-                size={22}
-                color={color.purple}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Txt variant="bodyStrong">Therapist Starter Pack</Txt>
-              <Txt variant="small" c={color.textMuted} style={{ marginTop: 1 }}>
-                Share real context with the therapist you already have
-              </Txt>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={color.textFaint}
-            />
-          </View>
-        </PressCard>
+          divider={false}
+        />
 
-        {/* Settings */}
-        <SectionTitle>Settings</SectionTitle>
-        <Card padded={false} style={{ paddingVertical: space.xs }}>
-          {SETTINGS.map((s, i) => (
-            <PressCard
-              key={s.key}
-              onPress={() => {
-                if (s.route) router.push(s.route as never);
-                else if (s.key === "sign-out")
-                  Alert.alert(
-                    "Sign out?",
-                    "Your habits and history stay safe on your account.",
-                    [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Sign out",
-                        style: "destructive",
-                        onPress: () => void signOut(),
-                      },
-                    ],
-                  );
-                else if (s.key === "delete-account") confirmDeleteAccount();
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: space.md,
-                paddingHorizontal: space.lg,
-                paddingVertical: space.md,
-                backgroundColor: "transparent",
-                borderWidth: 0,
-                borderTopWidth: i === 0 ? 0 : 1,
-                borderTopColor: color.border,
-                borderRadius: 0,
-                shadowOpacity: 0,
-                elevation: 0,
-              }}
-            >
-              <Ionicons name={s.icon} size={18} color={s.accent} />
-              <Txt variant="body" c={s.accent} style={{ flex: 1 }}>
-                {s.label}
-              </Txt>
-              <Ionicons
-                name="chevron-forward"
-                size={16}
-                color={color.textFaint}
-              />
-            </PressCard>
-          ))}
-        </Card>
+        <SectionTitle style={{ marginTop: space.section }}>Settings</SectionTitle>
+        <Divider />
+        {SETTINGS.map((s, i) => (
+          <Row
+            key={s.key}
+            title={s.label}
+            leading={<Ionicons name={s.icon} size={18} color={color.textMuted} />}
+            onPress={() => router.push(s.route as never)}
+            divider={i < SETTINGS.length - 1}
+          />
+        ))}
 
-        <View
-          style={{ alignItems: "center", marginTop: space.xxl, gap: space.sm }}
-        >
-          <Badge label="Kinextion 0.1.0" accent={color.textFaint} />
-          <Txt variant="small" c={color.textFaint}>
+        <View style={{ marginTop: space.section }}>
+          <Divider />
+          <Action label="Sign out" onPress={confirmSignOut} />
+          <Divider />
+          <Action label="Delete account" c={color.red} onPress={confirmDeleteAccount} />
+        </View>
+
+        <View style={{ alignItems: "center", marginTop: space.section, gap: space.xs }}>
+          <Txt variant="small" c={color.textFaint} style={{ fontFamily: font.serifItalic, fontSize: 15 }}>
             Made for people who are done starting over.
+          </Txt>
+          <Txt variant="small" c={color.textFaint}>
+            Kinextion 0.1.0
           </Txt>
         </View>
       </ScrollView>
@@ -621,11 +261,40 @@ export default function ProfileScreen() {
   );
 }
 
-function WearablesCard({
-  providers = WEARABLE_PROVIDERS,
-}: {
-  providers?: ReadonlyArray<ProviderMeta>;
-}) {
+function Figure({ value, label }: { value: string; label: string }) {
+  return (
+    <View accessible accessibilityLabel={`${value} ${label}`}>
+      <Txt variant="figure">{value}</Txt>
+      <Txt variant="small" c={color.textMuted}>
+        {label}
+      </Txt>
+    </View>
+  );
+}
+
+function Footnote({ children }: { children: string }) {
+  return (
+    <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
+      {children}
+    </Txt>
+  );
+}
+
+/** An action, not a place: no chevron. Red only for the one that destroys something. */
+function Action({ label, onPress, c = color.text }: { label: string; onPress: () => void; c?: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [{ paddingVertical: space.lg, minHeight: 52 }, pressed && { opacity: 0.55 }]}>
+      <Txt variant="body" c={c}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+// ─── Connections ──────────────────────────────────────────────────────────────
+
+/** One fetch of the integrations list for the whole screen, shared by every section. */
+function useConnections() {
   const api = useApi();
   const [data, setData] = useState<IntegrationsList | null>(null);
   const [busy, setBusy] = useState<IntegrationProvider | null>(null);
@@ -644,175 +313,102 @@ function WearablesCard({
     void refresh();
   }, [refresh]);
 
-  const onConnect = async (provider: IntegrationProvider) => {
+  const run = async (provider: IntegrationProvider, work: () => Promise<void>, fallback: string) => {
     setError(null);
     setBusy(provider);
     try {
-      const { authorizeUrl } = await api.startConnect(provider);
-      if (DEMO_MODE) {
-        // No OAuth round trip in the demo — the connection is already made.
-        void Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success,
-        );
-        await refresh();
-        return;
-      }
-      const redirectUrl = Linking.createURL("integrations/callback");
-      const result = await WebBrowser.openAuthSessionAsync(
-        authorizeUrl,
-        redirectUrl,
-      );
-      if (result.type === "success") {
-        void Haptics.notificationAsync(
-          Haptics.NotificationFeedbackType.Success,
-        );
-        await api.syncIntegration(provider);
-        await refresh();
-      }
+      await work();
+      await refresh();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Couldn't connect. Try again.",
-      );
+      setError(err instanceof Error && err.message ? err.message : fallback);
     } finally {
       setBusy(null);
     }
   };
 
-  const onDisconnect = async (provider: IntegrationProvider) => {
-    setError(null);
-    setBusy(provider);
-    try {
-      await api.disconnectIntegration(provider);
-      await refresh();
-    } catch {
-      setError("Couldn't disconnect. Try again.");
-    } finally {
-      setBusy(null);
-    }
-  };
+  const connect = (provider: IntegrationProvider) =>
+    run(
+      provider,
+      async () => {
+        const { authorizeUrl } = await api.startConnect(provider);
+        if (DEMO_MODE) {
+          // No OAuth round trip in the demo: the connection is already made.
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          return;
+        }
+        const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, Linking.createURL("integrations/callback"));
+        if (result.type === "success") {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          await api.syncIntegration(provider);
+        }
+      },
+      "Couldn't connect. Try again."
+    );
 
-  const onSync = async (provider: IntegrationProvider) => {
-    setError(null);
-    setBusy(provider);
-    try {
-      await api.syncIntegration(provider);
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sync failed.");
-    } finally {
-      setBusy(null);
-    }
-  };
+  const sync = (provider: IntegrationProvider) => run(provider, () => api.syncIntegration(provider).then(() => {}), "Sync failed. Try again.");
+  const disconnect = (provider: IntegrationProvider) => run(provider, () => api.disconnectIntegration(provider).then(() => {}), "Couldn't disconnect. Try again.");
+
+  return { data, busy, error, connect, sync, disconnect };
+}
+
+type Connections = ReturnType<typeof useConnections>;
+
+function Providers({ list, connections, last }: { list: ReadonlyArray<ProviderMeta>; connections: Connections; last?: boolean }) {
+  const { data, busy, connect, sync, disconnect } = connections;
 
   return (
     <>
-      <Card padded={false} style={{ paddingVertical: space.xs }}>
-        {providers.map((p, i) => {
-          const connection = data?.integrations.find(
-            (c) => c.provider === p.id,
-          );
-          const configured = data?.available[p.id] ?? true; // assume yes until we know otherwise
-          const isBusy = busy === p.id;
+      {list.map((p, i) => {
+        const connection = data?.integrations.find((c) => c.provider === p.id);
+        const live = connection && connection.status !== "disconnected";
+        // Assume it's available until the list says otherwise, so the row doesn't flicker.
+        const available = data?.available[p.id] ?? true;
+        const isBusy = busy === p.id;
 
-          return (
-            <View
-              key={p.id}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: space.md,
-                paddingHorizontal: space.lg,
-                paddingVertical: space.md,
-                borderTopWidth: i === 0 ? 0 : 1,
-                borderTopColor: color.border,
-              }}
-            >
-              <View
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: radius.sm,
-                  backgroundColor: tint(p.accent, 0.12),
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Ionicons name={p.icon} size={17} color={p.accent} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Txt variant="body">{p.label}</Txt>
-                <Txt
-                  variant="small"
-                  c={color.textFaint}
-                  style={{ marginTop: 1 }}
-                >
-                  {connection?.status === "connected"
-                    ? connection.lastSyncedAt
-                      ? `Synced ${timeAgo(connection.lastSyncedAt)}`
-                      : "Connected — not synced yet"
-                    : connection?.status === "error"
-                      ? (connection.lastError ?? "Sync failed")
-                      : configured
-                        ? p.detail
-                        : "Not configured yet"}
-                </Txt>
-              </View>
-              {connection ? (
-                <View style={{ flexDirection: "row", gap: space.sm }}>
-                  <PressCard
-                    onPress={() => void onSync(p.id)}
-                    disabled={isBusy}
-                    accent={p.accent}
-                    style={{
-                      padding: space.sm,
-                      shadowOpacity: 0,
-                      elevation: 0,
-                    }}
-                  >
-                    <Ionicons name="refresh" size={16} color={p.accent} />
-                  </PressCard>
-                  <PressCard
-                    onPress={() => void onDisconnect(p.id)}
-                    disabled={isBusy}
-                    accent={color.textFaint}
-                    style={{
-                      padding: space.sm,
-                      shadowOpacity: 0,
-                      elevation: 0,
-                    }}
-                  >
-                    <Ionicons name="close" size={16} color={color.textMuted} />
-                  </PressCard>
-                </View>
-              ) : (
-                <PressCard
-                  onPress={() => void onConnect(p.id)}
-                  disabled={isBusy || !configured}
-                  accent={p.accent}
-                  style={{
-                    paddingVertical: 6,
-                    paddingHorizontal: space.md,
-                    shadowOpacity: 0,
-                    elevation: 0,
-                  }}
-                >
-                  <Txt
-                    variant="small"
-                    c={configured ? p.accent : color.textFaint}
-                  >
-                    {isBusy ? "Connecting…" : "Connect"}
-                  </Txt>
-                </PressCard>
-              )}
-            </View>
-          );
-        })}
-      </Card>
-      {error ? (
-        <View style={{ marginTop: space.sm }}>
-          <Notice>{error}</Notice>
-        </View>
-      ) : null}
+        const detail = isBusy
+          ? live
+            ? "Working on it"
+            : "Connecting"
+          : connection?.status === "connected"
+            ? connection.lastSyncedAt
+              ? `Synced ${timeAgo(connection.lastSyncedAt)}`
+              : "Connected, not synced yet"
+            : connection?.status === "error"
+              ? (connection.lastError ?? "Last sync failed")
+              : available
+                ? p.detail
+                : "Not available yet";
+
+        // A connected row opens its choices; an unconnected one has a single "Connect".
+        const manage = () =>
+          Alert.alert(p.label, undefined, [
+            { text: "Sync now", onPress: () => void sync(p.id) },
+            { text: "Disconnect", style: "destructive", onPress: () => void disconnect(p.id) },
+            { text: "Cancel", style: "cancel" },
+          ]);
+
+        return (
+          <Row
+            key={p.id}
+            title={p.label}
+            detail={detail}
+            onPress={live && !isBusy ? manage : undefined}
+            accessibilityLabel={live ? `${p.label}, connected. Manage` : undefined}
+            trailing={
+              live ? (
+                connection?.status === "error" ? (
+                  <Ionicons name="alert-circle-outline" size={18} color={color.amber} />
+                ) : (
+                  <ConnectedMark />
+                )
+              ) : available && !isBusy ? (
+                <TextLink label="Connect" onPress={() => void connect(p.id)} />
+              ) : null
+            }
+            divider={!(last && i === list.length - 1)}
+          />
+        );
+      })}
     </>
   );
 }
@@ -821,43 +417,9 @@ function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(ms / 60000);
   if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return `${mins} min ago`;
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
-function Stat({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: string;
-  accent: string;
-}) {
-  return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: tint(accent, 0.07),
-        borderWidth: 1,
-        borderColor: tint(accent, 0.16),
-        borderRadius: radius.md,
-        paddingVertical: space.md,
-        alignItems: "center",
-      }}
-    >
-      <Txt variant="heading" c={accent}>
-        {value}
-      </Txt>
-      <Txt
-        variant="small"
-        c={color.textFaint}
-        style={{ fontSize: 11, marginTop: 1 }}
-      >
-        {label}
-      </Txt>
-    </View>
-  );
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
 }

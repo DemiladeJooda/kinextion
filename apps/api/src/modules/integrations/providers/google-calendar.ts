@@ -5,9 +5,13 @@
  * reading event times. What we *do* with that access is the actual limit:
  * every event goes through deriveRhythm, which keeps five numbers a day and
  * discards the rest before anything is stored. See calendar-rhythm.ts.
+ *
+ * fetchAgenda is the one exception, and only with the user's separate
+ * permission: today's and tomorrow's titles and times, read live for a reply
+ * and never written anywhere.
  */
 
-import type { OAuthTokens, ProviderAdapter, WearableMetricInput } from "./types.js";
+import type { AgendaEvent, OAuthTokens, ProviderAdapter, WearableMetricInput } from "./types.js";
 import { deriveRhythm, rhythmWindow, type CalendarEvent } from "./calendar-rhythm.js";
 
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
@@ -128,5 +132,32 @@ export const googleCalendar: ProviderAdapter = {
       .filter((e) => e.allDay || (e.start && e.end));
 
     return deriveRhythm(events, "google_calendar");
+  },
+
+  async fetchAgenda(accessToken, from, to, timeZone): Promise<AgendaEvent[]> {
+    const url = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+    url.searchParams.set("timeMin", from.toISOString());
+    url.searchParams.set("timeMax", to.toISOString());
+    url.searchParams.set("singleEvents", "true");
+    url.searchParams.set("orderBy", "startTime");
+    url.searchParams.set("maxResults", "40");
+    // Renders dateTime with the user's offset, so wall clock reads straight off.
+    url.searchParams.set("timeZone", timeZone);
+    // Only what a guide may see: no attendees, location, description or organiser.
+    url.searchParams.set("fields", "items(summary,start,end,status,transparency)");
+
+    const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!res.ok) throw new Error(`Google Calendar agenda failed (${res.status})`);
+    const body = (await res.json()) as { items?: Array<GoogleEvent & { summary?: string }> };
+
+    return (body.items ?? [])
+      .filter((e) => e.status !== "cancelled")
+      .map((e) => ({
+        title: e.summary?.trim() || "Busy",
+        start: e.start?.dateTime ?? e.start?.date ?? "",
+        end: e.end?.dateTime ?? e.end?.date ?? "",
+        allDay: !e.start?.dateTime,
+      }))
+      .filter((e) => e.start);
   },
 };

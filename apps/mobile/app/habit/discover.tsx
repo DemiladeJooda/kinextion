@@ -32,7 +32,6 @@ import { draftToCreateInput, type HabitDraft } from "@kinextion/shared";
 
 import { BasisChips, HabitDraftCard } from "../../components/HabitDraftCard";
 import {
-  AuroraBackdrop,
   Button,
   Card,
   Txt,
@@ -141,7 +140,6 @@ export default function DiscoverHabitsScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.teal} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}

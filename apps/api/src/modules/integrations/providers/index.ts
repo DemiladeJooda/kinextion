@@ -24,4 +24,4 @@ export const PROVIDERS: Record<string, ProviderAdapter> = {
  */
 export const CALENDAR_PROVIDERS = new Set(["google_calendar", "outlook_calendar"]);
 
-export type { ProviderAdapter, OAuthTokens, WearableMetricInput } from "./types.js";
+export type { AgendaEvent, ProviderAdapter, OAuthTokens, WearableMetricInput } from "./types.js";

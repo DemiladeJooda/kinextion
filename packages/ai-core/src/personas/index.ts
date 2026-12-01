@@ -16,6 +16,19 @@ import { KAIRO_SYSTEM_PROMPT, KAIRO_GREETING } from "./kairo";
 import { SAFETY_BLOCK } from "./safety";
 import { GUIDES, type ChatSurface, type GuideId } from "./guides";
 
+/**
+ * How Kinextion sounds, whichever guide is speaking. The personas add their
+ * own temperament on top; these are the floor. Mirrors the "Voice" section of
+ * docs/design-system.md, so the app's copy and the guides' replies match.
+ */
+export const VOICE_BLOCK = `## Kinextion's Voice
+- Calm, grounded and quietly confident. Talk to them like an adult.
+- Short, natural sentences. Not every reply needs to inspire.
+- No AI clichés: no "Great question", "I hear you", "You've got this", "journey", "unlock", "dive in", "game-changer", "self-care isn't selfish". No exclamation marks.
+- Supportive without being patronising. Never shame a missed day, a broken streak or an off week.
+- Specific beats general: use their numbers, their words, their day.
+- Wellness guidance is not medical advice. Don't overclaim what a habit will do.`;
+
 const PERSONA_PROMPTS: Record<GuideId, string> = {
   altheo: ALTHEO_SYSTEM_PROMPT,
   kairo: KAIRO_SYSTEM_PROMPT,
@@ -91,6 +104,7 @@ export function buildSystemPrompt({
 
   return [
     PERSONA_PROMPTS[guide],
+    VOICE_BLOCK,
     identity,
     context?.trim() ? `## Live Context\n${context.trim()}` : null,
     SAFETY_BLOCK,

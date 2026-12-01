@@ -36,6 +36,7 @@ model User {
   habitShares        HabitShare[]
   awayPeriods        AwayPeriod[]
   aiUsage            AiUsage[]
+  investigations     Investigation[]
 
   // Community
   communitiesCreated   Community[]           @relation("CommunityCreatedBy")
@@ -1337,4 +1338,37 @@ model AwayPeriod {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, endedAt])
+}
+
+/// "Work it out": a recurring problem (back pain after work, waking at 3am,
+/// the 3pm crash) traced to everyday causes, one small change tested at a
+/// time, and checked back on. Not a diagnosis: what's recorded is what in
+/// someone's day might be feeding it, and what happened when they changed it.
+model Investigation {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Tidied, in their words: "Lower back aches after work".
+  concern   String
+  /// "body" | "sleep" | "energy" | "mood"
+  area      String
+  /// "open" (looking) | "testing" (a change is being tried) | "resolved" |
+  /// "closed" (stopped without an answer) | "referred" (a red flag came up:
+  /// this belongs with a clinician, and the guides stop investigating it)
+  status    String   @default("open")
+  /// [{ factor, verdict: "suspect" | "ruled_out" | "unclear", evidence }]
+  /// Evidence is a short note of what was seen or said, never a raw quote.
+  findings  Json     @default("[]")
+  /// The one change being tried now, and since when.
+  experiment          String?
+  experimentStartedOn DateTime? @db.Date
+  /// When to ask "better, same or worse?". Null when nothing is being tested.
+  checkBackOn         DateTime? @db.Date
+  /// [{ date, answer: "better" | "same" | "worse", experiment, note? }]
+  checkIns  Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
 }

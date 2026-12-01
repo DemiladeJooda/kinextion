@@ -37,7 +37,6 @@ import { DEMO_MODE } from "../../lib/auth";
 const MIN_RESPONSE_SECONDS = DEMO_MODE ? 10 : REAL_MIN_RESPONSE_SECONDS;
 
 import {
-  AuroraBackdrop,
   BackButton,
   Button,
   Card,
@@ -229,7 +228,6 @@ export default function RecordScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
-      {stage === "recording" && kind === "video" ? null : <AuroraBackdrop accent={color.teal} />}
       {stage === "recording" && kind === "video" ? (
         <View style={{ flex: 1 }}>
           <CameraView

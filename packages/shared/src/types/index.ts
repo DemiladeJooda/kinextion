@@ -52,6 +52,8 @@ export interface UserPreferences {
   doesTherapy?: boolean;
   doesJournal?: boolean;
   currentlyWorkingOut?: boolean;
+  /** Guides may read today's and tomorrow's calendar events live. Never stored. */
+  calendarDetail?: boolean;
 }
 
 // ─── Kinextion Score ─────────────────────────────────────────────

@@ -34,7 +34,7 @@ How auto-logging works:
 
 **To check**
 - Strava: is there a limit on connected athletes before an app review? What does review need (screenshots, privacy policy, brand guidelines for "Powered by Strava")?
-- Whoop: is developer access open or by application? The code uses `/developer/v1/…` endpoints. Have they moved to v2, and is v1 being retired? Is the `read:workout` scope available to us?
+- Whoop: is developer access open or by application? Is the `read:workout` scope available to us? The code uses `/developer/v2/…`; [v1 is no longer supported](https://developer.whoop.com/docs/developing/v1-v2-migration). Not yet tested against a real Whoop account.
 - Oura: do users need an active Oura membership for API data? Is `daily_activity` covered by the `daily` scope?
 - For each one: commercial-use terms, rate limits, and any rules on storing data (we keep daily totals, plus raw payloads for Strava).
 
@@ -44,6 +44,11 @@ How auto-logging works:
 |---|---|---|
 | Google Calendar | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Busy times, for the rhythm of someone's week |
 | Outlook | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | Same |
+
+**How it works once keys are in**
+- Connecting stores only five numbers a day (`calendar-rhythm.ts`). The guides and the habit assistant both read them, through `lib/life-signals.ts`.
+- Calendars older than six hours are refreshed in the background when a conversation starts (`lib/integration-sync.ts`), so nobody has to press sync.
+- A second, separate switch in You → Calendar, "Let your guides see today's events", lets the guides read today's and tomorrow's titles and times live for a reply. Off by default and never stored. No new OAuth scope: `calendar.readonly` and `Calendars.Read` already cover it.
 
 **To check**
 - Google: calendar read scopes are "sensitive". What does OAuth verification need, and how long does it take? Until it's verified, are we capped at a set number of test users?

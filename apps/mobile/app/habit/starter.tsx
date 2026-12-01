@@ -20,7 +20,7 @@ import {
 } from "@kinextion/shared";
 
 import { StartChoice, StarterPicker } from "../../components/StarterPicker";
-import { AuroraBackdrop, Button, ScreenHeader, Txt } from "../../components/ui";
+import { Button, ScreenHeader, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { useAppState } from "../../lib/store";
 import { color, space } from "../../theme";
@@ -92,7 +92,6 @@ export default function StarterScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.green} />
       <ScrollView
         contentContainerStyle={{
           padding: space.xl,

@@ -23,7 +23,6 @@ import type { HabitDraft } from "@kinextion/shared";
 
 import { BasisChips, HabitDraftCard } from "../../components/HabitDraftCard";
 import {
-  AuroraBackdrop,
   Button,
   Card,
   Chip,
@@ -106,7 +105,6 @@ export default function SuggestHabitsScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.purple} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

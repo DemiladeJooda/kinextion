@@ -1,10 +1,13 @@
 /**
  * The bottom of a voice conversation: one orb.
  *
- * Tap it to talk. It breathes with your voice while listening, pulses
- * slowly while the guide thinks, and glows while the guide speaks. Tapping
- * it while the guide is talking interrupts and listens, like cutting in on
- * a person. The words you're saying appear above it as you say them.
+ * Tap it to talk. The rings follow your voice while listening, breathe
+ * slowly while the guide thinks, and move outward while the guide speaks.
+ * Tapping it while the guide is talking interrupts and listens, like cutting
+ * in on a person. The words you're saying appear above it as you say them.
+ *
+ * The same object as the onboarding orb (components/onboarding/voice-stage):
+ * a solid disc in the guide's colour with two hairline rings. No glow.
  */
 
 import { useEffect } from "react";
@@ -16,6 +19,7 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withSpring,
   withTiming,
@@ -26,12 +30,12 @@ import { color, space, tint } from "../theme";
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking";
 
-const ORB = 76;
+const ORB = 64;
 
 const HINT: Record<VoiceState, string> = {
   idle: "Tap to talk",
-  listening: "Listening… tap when you're done",
-  thinking: "Thinking…",
+  listening: "Listening. Tap when you're done.",
+  thinking: "Thinking",
   speaking: "Tap to cut in",
 };
 
@@ -56,31 +60,46 @@ export function VoiceDock({
   onKeyboard: () => void;
   onToggleSpeech: () => void;
 }) {
-  const ring = useSharedValue(1);
-  const glow = useSharedValue(0.25);
+  const core = useSharedValue(1);
+  const outer = useSharedValue(1);
+  const inner = useSharedValue(1);
+  const presence = useSharedValue(0.5);
 
-  // Breathe with the voice while listening.
+  // Follow the voice while listening.
   useEffect(() => {
-    if (state === "listening") ring.value = withSpring(1 + volume * 0.45, { damping: 14, stiffness: 180 });
-  }, [state, volume, ring]);
+    if (state === "listening") core.value = withSpring(1 + volume * 0.16, { damping: 20, stiffness: 220 });
+  }, [state, volume, core]);
 
   useEffect(() => {
-    cancelAnimation(glow);
-    if (state === "thinking") {
-      ring.value = withTiming(1, { duration: 200 });
-      glow.value = withRepeat(withTiming(0.55, { duration: 700, easing: Easing.inOut(Easing.quad) }), -1, true);
-    } else if (state === "speaking") {
-      glow.value = withRepeat(withTiming(0.75, { duration: 420, easing: Easing.inOut(Easing.quad) }), -1, true);
-      ring.value = withRepeat(withTiming(1.12, { duration: 420 }), -1, true);
-    } else if (state === "idle") {
-      ring.value = withTiming(1, { duration: 250 });
-      glow.value = withTiming(0.25, { duration: 250 });
+    for (const v of [core, outer, inner, presence]) cancelAnimation(v);
+    const pulse = (duration: number, to: number) => withRepeat(withTiming(to, { duration, easing: Easing.inOut(Easing.sin) }), -1, true);
+
+    if (state === "speaking") {
+      core.value = pulse(520, 1.04);
+      outer.value = pulse(900, 1.22);
+      inner.value = withDelay(180, pulse(760, 1.12));
+      presence.value = withTiming(1, { duration: 240 });
+    } else if (state === "thinking") {
+      core.value = pulse(1100, 1.03);
+      outer.value = pulse(1400, 1.08);
+      inner.value = withDelay(260, pulse(1200, 1.05));
+      presence.value = withTiming(0.7, { duration: 240 });
+    } else if (state === "listening") {
+      outer.value = pulse(1200, 1.12);
+      inner.value = withDelay(160, pulse(1000, 1.07));
+      presence.value = withTiming(1, { duration: 200 });
     } else {
-      glow.value = withTiming(0.45, { duration: 150 });
+      core.value = withTiming(1, { duration: 250 });
+      outer.value = pulse(3000, 1.05);
+      inner.value = withDelay(400, pulse(2800, 1.03));
+      presence.value = withTiming(0.45, { duration: 300 });
     }
-  }, [state, glow, ring]);
+  }, [state, core, outer, inner, presence]);
 
-  const ringStyle = useAnimatedStyle(() => ({ transform: [{ scale: ring.value }], opacity: glow.value }));
+  const coreStyle = useAnimatedStyle(() => ({ transform: [{ scale: core.value }] }));
+  const outerStyle = useAnimatedStyle(() => ({ transform: [{ scale: outer.value }], opacity: presence.value * 0.5 }));
+  const innerStyle = useAnimatedStyle(() => ({ transform: [{ scale: inner.value }], opacity: presence.value }));
+  const ring = (k: number) => ({ position: "absolute" as const, width: ORB * k, height: ORB * k, borderRadius: ORB, borderWidth: 1, borderColor: tint(accent, 0.45) });
 
   const icon = state === "listening" ? "mic" : state === "speaking" ? "volume-high" : state === "thinking" ? "ellipsis-horizontal" : "mic-outline";
 
@@ -88,22 +107,22 @@ export function VoiceDock({
     <View
       style={{
         paddingTop: space.md,
-        paddingBottom: space.lg,
+        paddingBottom: space.md,
         paddingHorizontal: space.lg,
         borderTopWidth: 1,
         borderTopColor: color.border,
-        backgroundColor: "rgba(14,21,36,0.92)",
+        backgroundColor: color.bg,
         alignItems: "center",
-        gap: space.sm,
+        gap: space.xs,
       }}
     >
-      <View style={{ minHeight: 22, paddingHorizontal: space.lg }}>
+      <View style={{ minHeight: 22, paddingHorizontal: space.lg }} accessibilityLiveRegion="polite">
         {error ? (
           <Txt variant="small" c={color.red} style={{ textAlign: "center" }}>
             {error}
           </Txt>
         ) : partial ? (
-          <Txt variant="body" c={color.text} style={{ textAlign: "center" }} numberOfLines={3}>
+          <Txt variant="body" style={{ textAlign: "center" }} numberOfLines={3}>
             {partial}
           </Txt>
         ) : null}
@@ -119,28 +138,15 @@ export function VoiceDock({
           }}
           accessibilityRole="button"
           accessibilityLabel={HINT[state]}
-          style={{ width: ORB * 1.6, height: ORB * 1.6, alignItems: "center", justifyContent: "center" }}
+          style={({ pressed }) => [{ width: ORB * 1.8, height: ORB * 1.8, alignItems: "center", justifyContent: "center" }, pressed && { opacity: 0.8 }]}
         >
+          <Animated.View style={[ring(1.6), outerStyle]} />
+          <Animated.View style={[ring(1.28), innerStyle]} />
           <Animated.View
-            style={[
-              { position: "absolute", width: ORB * 1.4, height: ORB * 1.4, borderRadius: ORB, backgroundColor: tint(accent, 0.35) },
-              ringStyle,
-            ]}
-          />
-          <View
-            style={{
-              width: ORB,
-              height: ORB,
-              borderRadius: ORB / 2,
-              backgroundColor: state === "idle" ? tint(accent, 0.22) : accent,
-              borderWidth: 1,
-              borderColor: tint(accent, 0.6),
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            style={[{ width: ORB, height: ORB, borderRadius: ORB / 2, backgroundColor: accent, alignItems: "center", justifyContent: "center" }, coreStyle]}
           >
-            <Ionicons name={icon} size={30} color={state === "idle" ? accent : color.bg} />
-          </View>
+            <Ionicons name={icon} size={26} color={color.onInk} />
+          </Animated.View>
         </Pressable>
 
         <SideButton
@@ -150,37 +156,24 @@ export function VoiceDock({
         />
       </View>
 
-      <Txt variant="small" c={color.textFaint}>
+      <Txt variant="small" c={color.textMuted}>
         {HINT[state]}
       </Txt>
     </View>
   );
 }
 
-function SideButton({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
+function SideButton({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={12} style={{ width: 64, alignItems: "center", gap: 4 }} accessibilityLabel={label}>
-      <View
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 20,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: "rgba(255,255,255,0.06)",
-        }}
-      >
-        <Ionicons name={icon} size={19} color={color.textMuted} />
-      </View>
-      <Txt variant="small" c={color.textFaint} style={{ fontSize: 11 }}>
+    <Pressable
+      onPress={onPress}
+      hitSlop={12}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [{ width: 64, alignItems: "center", gap: 4 }, pressed && { opacity: 0.5 }]}
+    >
+      <Ionicons name={icon} size={22} color={color.textMuted} />
+      <Txt variant="small" c={color.textMuted} style={{ fontSize: 12 }}>
         {label}
       </Txt>
     </Pressable>

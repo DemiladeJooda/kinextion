@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import * as Haptics from "expo-haptics";
 
-import { AuroraBackdrop, Card, ScreenHeader, Txt } from "../../components/ui";
+import { Card, ScreenHeader, Txt } from "../../components/ui";
 import { useAppState } from "../../lib/store";
 import { color, space, tint } from "../../theme";
 
@@ -34,7 +34,6 @@ export default function HabitSettingsScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.teal} />
       <ScrollView
         contentContainerStyle={{
           padding: space.xl,
@@ -73,7 +72,7 @@ export default function HabitSettingsScreen() {
                 false: "rgba(255,255,255,0.08)",
                 true: tint(color.teal, 0.45),
               }}
-              thumbColor={showStreaks ? color.teal : "#64748B"}
+              thumbColor={showStreaks ? color.teal : color.textFaint}
               accessibilityLabel="Show streaks"
             />
           </View>

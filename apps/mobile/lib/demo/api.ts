@@ -1310,6 +1310,29 @@ const DRAFTS = [
   },
 ];
 
+/**
+ * One example of "Working it out", due for its check-back today, so the demo
+ * shows the loop closing. Labelled as an example in the concern itself.
+ */
+let investigations: import("../../services").RemoteInvestigation[] = [
+  {
+    id: "inv_demo",
+    concern: "Lower back aches after work (example)",
+    area: "body",
+    status: "testing",
+    guide: "altheo",
+    findings: [
+      { factor: "Long unbroken sitting", verdict: "suspect", evidence: "5+ hours of meetings most days" },
+      { factor: "Shoes", verdict: "ruled_out", evidence: "same ache in new trainers" },
+    ],
+    experiment: "Stand and walk to the kitchen when each meeting ends",
+    experimentStartedOn: null,
+    checkBackOn: localDateKey(),
+    checkBackDue: true,
+    lastCheckIn: null,
+  },
+];
+
 export const demoApi: Api = {
   // Profile
   getMyProfile: async () => {
@@ -1424,6 +1447,30 @@ export const demoApi: Api = {
   getAway: async () => {
     await wait(100);
     return away;
+  },
+  listInvestigations: async () => {
+    await wait(100);
+    return investigations;
+  },
+  checkInInvestigation: async (id, answer) => {
+    await wait();
+    const inv = investigations.find((i) => i.id === id);
+    if (!inv) throw new Error("Not found");
+    const next = {
+      ...inv,
+      status: "open" as const,
+      checkBackDue: false,
+      checkBackOn: null,
+      experiment: answer === "better" ? inv.experiment : null,
+      lastCheckIn: { date: localDateKey(), answer, experiment: inv.experiment },
+    };
+    investigations = investigations.map((i) => (i.id === id ? next : i));
+    return next;
+  },
+  closeInvestigation: async (id) => {
+    await wait();
+    investigations = investigations.filter((i) => i.id !== id);
+    return { closed: true };
   },
   startAway: async (input) => {
     await wait();

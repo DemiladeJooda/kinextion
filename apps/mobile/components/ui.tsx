@@ -1,31 +1,42 @@
 /**
  * Shared UI primitives.
  *
- * Screens compose these rather than restyling Views, so spacing, elevation,
- * and press feedback stay identical everywhere. Every interactive element
- * fires haptics — on a phone that tactile confirmation is most of what makes
- * an app feel finished rather than like a web page in a frame.
+ * Screens compose these rather than restyling Views, so spacing, surfaces and
+ * press feedback stay identical everywhere. The rules they encode live in
+ * docs/design-system.md; the ones that matter most here:
+ *
+ *   - Rows sit on the page, separated by space or a hairline. `Card` is for
+ *     the rare block that genuinely is a separate object.
+ *   - The primary Button is always ivory. Accent colours mean something
+ *     (category, guide, state) and never fill a button.
+ *   - Haptics mark a decision, not every touch: medium for committing
+ *     something (logging a habit), selection for choosing, nothing for
+ *     scrolling or navigating.
  */
 
 import { ReactNode, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -35,7 +46,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
-import { color, glow, motion, radius, shadow, space, tint, type } from "../theme";
+import { color, motion, radius, shadow, space, tint, type } from "../theme";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -48,6 +59,7 @@ export function Txt({
   style,
   children,
   numberOfLines,
+  accessibilityRole,
 }: {
   variant?: TypeVariant;
   /** Colour. Named `c` because `color` is the imported palette. */
@@ -55,24 +67,46 @@ export function Txt({
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   numberOfLines?: number;
+  accessibilityRole?: "header" | "text";
 }) {
   return (
-    <Text numberOfLines={numberOfLines} style={[type[variant] as TextStyle, { color: c }, style]}>
+    <Text
+      numberOfLines={numberOfLines}
+      accessibilityRole={accessibilityRole}
+      style={[type[variant] as TextStyle, { color: c }, style]}
+    >
       {children}
     </Text>
   );
 }
 
-/** Uppercase section eyebrow. */
-export function Label({ children, c = color.textFaint }: { children: ReactNode; c?: string }) {
+/** Section label. Sentence case: a quiet heading, not an eyebrow. */
+export function Label({ children, c = color.textMuted }: { children: ReactNode; c?: string }) {
   return (
-    <Text style={[type.label as TextStyle, { color: c, textTransform: "uppercase" }]}>
+    <Text accessibilityRole="header" style={[type.label as TextStyle, { color: c }]}>
       {children}
     </Text>
   );
 }
 
-// ─── Card ─────────────────────────────────────────────────────────────────────
+/** A hairline between rows. Inset to the text column by default. */
+export function Divider({ inset = 0 }: { inset?: number }) {
+  return (
+    <View
+      style={{
+        height: StyleSheet.hairlineWidth,
+        backgroundColor: color.border,
+        marginLeft: inset,
+      }}
+    />
+  );
+}
+
+// ─── Surfaces ─────────────────────────────────────────────────────────────────
+/**
+ * A separate object on the page. Tonal, flat, no border and no shadow. Use
+ * sparingly: if removing the card loses nothing, remove it.
+ */
 export function Card({
   children,
   accent,
@@ -80,7 +114,7 @@ export function Card({
   padded = true,
 }: {
   children: ReactNode;
-  /** Accent colour — tints the fill and border. */
+  /** Tints the fill faintly. Only when the colour means something. */
   accent?: string;
   style?: StyleProp<ViewStyle>;
   padded?: boolean;
@@ -90,12 +124,7 @@ export function Card({
       style={[
         styles.card,
         padded && { padding: space.xl },
-        accent
-          ? {
-              backgroundColor: tint(accent, 0.06),
-              borderColor: tint(accent, 0.2),
-            }
-          : null,
+        accent ? { backgroundColor: tint(accent, 0.08) } : null,
         style,
       ]}
     >
@@ -104,14 +133,30 @@ export function Card({
   );
 }
 
-/** Card that responds to touch. Scales down and fires a light tap. */
+/** Press feedback shared by everything tappable: a small, quick settle. */
+function usePressScale(to = 0.98) {
+  const scale = useSharedValue(1);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return {
+    animated,
+    onPressIn: () => {
+      scale.value = withSpring(to, motion.spring);
+    },
+    onPressOut: () => {
+      scale.value = withSpring(1, motion.spring);
+    },
+  };
+}
+
+/** Card that responds to touch. */
 export function PressCard({
   children,
   onPress,
   accent,
   style,
   disabled,
-  haptic = "light",
+  haptic = "none",
+  accessibilityLabel,
 }: {
   children: ReactNode;
   onPress: () => void;
@@ -119,21 +164,16 @@ export function PressCard({
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
   haptic?: "light" | "medium" | "none";
+  accessibilityLabel?: string;
 }) {
-  const scale = useSharedValue(1);
-  const animated = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
+  const press = usePressScale();
   return (
     <AnimatedPressable
       disabled={disabled}
-      onPressIn={() => {
-        scale.value = withSpring(0.97, motion.spring);
-      }}
-      onPressOut={() => {
-        scale.value = withSpring(1, motion.spring);
-      }}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       onPress={() => {
         if (haptic !== "none") {
           void Haptics.impactAsync(
@@ -147,14 +187,9 @@ export function PressCard({
       style={[
         styles.card,
         { padding: space.xl },
-        accent
-          ? {
-              backgroundColor: tint(accent, 0.06),
-              borderColor: tint(accent, 0.2),
-            }
-          : null,
+        accent ? { backgroundColor: tint(accent, 0.08) } : null,
         disabled && { opacity: 0.45 },
-        animated,
+        press.animated,
         style,
       ]}
     >
@@ -163,12 +198,68 @@ export function PressCard({
   );
 }
 
-// ─── Button ───────────────────────────────────────────────────────────────────
+/**
+ * A tappable list row that sits on the page: no container, a hairline below.
+ * The workhorse for settings, lists and "go somewhere" links.
+ */
+export function Row({
+  title,
+  detail,
+  leading,
+  trailing,
+  onPress,
+  divider = true,
+  accessibilityLabel,
+}: {
+  title: string;
+  detail?: string;
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  onPress?: () => void;
+  divider?: boolean;
+  accessibilityLabel?: string;
+}) {
+  const body = (
+    <View style={styles.row}>
+      {leading}
+      <View style={{ flex: 1 }}>
+        <Txt variant="body">{title}</Txt>
+        {detail ? (
+          <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
+            {detail}
+          </Txt>
+        ) : null}
+      </View>
+      {trailing ??
+        (onPress ? <Ionicons name="chevron-forward" size={16} color={color.textFaint} /> : null)}
+    </View>
+  );
+
+  return (
+    <View>
+      {onPress ? (
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel ?? title}
+          style={({ pressed }) => [pressed && { opacity: 0.55 }]}
+        >
+          {body}
+        </Pressable>
+      ) : (
+        body
+      )}
+      {divider ? <Divider /> : null}
+    </View>
+  );
+}
+
+// ─── Actions ──────────────────────────────────────────────────────────────────
 export function Button({
   label,
   onPress,
   variant = "primary",
-  accent = color.green,
+  accent,
   icon,
   loading,
   disabled,
@@ -176,89 +267,102 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
+  /**
+   * primary   ivory fill — the one thing to do on this screen
+   * secondary hairline outline — an equal alternative
+   * ghost     text only — a lesser alternative
+   */
   variant?: "primary" | "secondary" | "ghost";
+  /** Text colour for secondary and ghost. Never fills a button. */
   accent?: string;
   icon?: keyof typeof Ionicons.glyphMap;
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const scale = useSharedValue(1);
-  const animated = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+  const press = usePressScale(0.97);
   const isOff = disabled || loading;
-
-  const body = (
-    <>
-      {loading ? (
-        <ActivityIndicator size="small" color={variant === "primary" ? color.bg : accent} />
-      ) : (
-        <>
-          {icon ? (
-            <Ionicons name={icon} size={18} color={variant === "primary" ? color.bg : accent} />
-          ) : null}
-          <Text
-            style={[
-              type.bodyStrong as TextStyle,
-              { color: variant === "primary" ? color.bg : accent },
-            ]}
-          >
-            {label}
-          </Text>
-        </>
-      )}
-    </>
-  );
+  const ink =
+    variant === "primary" ? color.onInk : variant === "ghost" ? (accent ?? color.text) : color.text;
 
   return (
     <AnimatedPressable
       disabled={isOff}
-      onPressIn={() => {
-        scale.value = withSpring(0.96, motion.spring);
-      }}
-      onPressOut={() => {
-        scale.value = withSpring(1, motion.spring);
-      }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!isOff, busy: !!loading }}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       onPress={() => {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        if (variant === "primary") {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        }
         onPress();
       }}
-      style={[styles.btn, isOff && { opacity: 0.5 }, animated, style]}
+      style={[
+        styles.btn,
+        variant === "primary" && { backgroundColor: color.ink },
+        variant === "secondary" && {
+          borderWidth: 1,
+          borderColor: color.borderStrong,
+        },
+        variant === "ghost" && { minHeight: 44, paddingHorizontal: space.md },
+        isOff && { opacity: 0.4 },
+        press.animated,
+        style,
+      ]}
     >
-      {variant === "primary" ? (
-        <LinearGradient
-          colors={[accent, color.teal]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.btnInner}
-        >
-          {body}
-        </LinearGradient>
+      {loading ? (
+        <ActivityIndicator size="small" color={ink} />
       ) : (
-        <View
-          style={[
-            styles.btnInner,
-            variant === "secondary"
-              ? {
-                  backgroundColor: tint(accent, 0.12),
-                  borderWidth: 1,
-                  borderColor: tint(accent, 0.3),
-                }
-              : null,
-          ]}
-        >
-          {body}
-        </View>
+        <>
+          {icon ? <Ionicons name={icon} size={18} color={ink} /> : null}
+          <Text style={[type.bodyStrong as TextStyle, { color: ink }]}>{label}</Text>
+        </>
       )}
     </AnimatedPressable>
   );
 }
 
+/** An inline text action inside a paragraph or a block. No arrow glyphs. */
+export function TextLink({
+  label,
+  onPress,
+  c = color.text,
+  muted,
+}: {
+  label: string;
+  onPress: () => void;
+  c?: string;
+  muted?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      hitSlop={10}
+      style={({ pressed }) => [pressed && { opacity: 0.5 }]}
+    >
+      <Text
+        style={[
+          type.small as TextStyle,
+          {
+            color: muted ? color.textMuted : c,
+            fontWeight: muted ? "400" : "600",
+          },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 // ─── Chip ─────────────────────────────────────────────────────────────────────
+/** A choice among several. Not a pill: a small, squared tag. */
 export function Chip({
   label,
-  accent = color.textMuted,
+  accent = color.text,
   selected,
   onPress,
   icon,
@@ -274,19 +378,15 @@ export function Chip({
       style={[
         styles.chip,
         {
-          backgroundColor: selected ? tint(accent, 0.16) : "rgba(255,255,255,0.04)",
-          borderColor: selected ? tint(accent, 0.4) : color.border,
+          backgroundColor: selected ? tint(accent, 0.16) : color.surfaceAlt,
         },
       ]}
     >
-      {icon ? <Ionicons name={icon} size={13} color={selected ? accent : color.textFaint} /> : null}
+      {icon ? <Ionicons name={icon} size={14} color={selected ? accent : color.textMuted} /> : null}
       <Text
         style={[
           type.small as TextStyle,
-          {
-            color: selected ? accent : color.textMuted,
-            fontWeight: selected ? "700" : "500",
-          },
+          { color: selected ? accent : color.textMuted, fontWeight: selected ? "600" : "400" },
         ]}
       >
         {label}
@@ -298,6 +398,8 @@ export function Chip({
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
       onPress={() => {
         void Haptics.selectionAsync();
         onPress();
@@ -313,9 +415,8 @@ export function Chip({
  * Labelled text field.
  *
  * The mic on the user's own keyboard is the dictation path throughout the app,
- * which is why multiline fields are generous and never auto-capitalise
- * mid-sentence — a spoken journal entry arrives as one long run of text and
- * shouldn't be fought by the field it lands in.
+ * which is why multiline fields are generous — a spoken journal entry arrives
+ * as one long run of text and shouldn't be fought by the field it lands in.
  */
 export function Field({
   label,
@@ -324,9 +425,10 @@ export function Field({
   placeholder,
   multiline,
   maxLength,
-  accent = color.green,
+  accent = color.text,
   autoFocus,
   hint,
+  quiet,
 }: {
   label: string;
   value: string;
@@ -337,20 +439,25 @@ export function Field({
   accent?: string;
   autoFocus?: boolean;
   hint?: string;
+  /** The heading above already asks the question: keep the label for screen readers only. */
+  quiet?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
+  const counting = Boolean(maxLength && value.length > maxLength * 0.75);
 
   return (
-    <View style={{ gap: 6 }}>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <Label c={focused ? accent : color.textFaint}>{label}</Label>
-        <View style={{ flex: 1 }} />
-        {maxLength && value.length > maxLength * 0.75 ? (
-          <Text style={[type.small as TextStyle, { color: color.textFaint, fontSize: 11 }]}>
-            {value.length}/{maxLength}
-          </Text>
-        ) : null}
-      </View>
+    <View style={{ gap: space.sm }}>
+      {!quiet || counting ? (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          {quiet ? null : <Label>{label}</Label>}
+          <View style={{ flex: 1 }} />
+          {counting ? (
+            <Txt variant="mono" c={color.textFaint}>
+              {value.length}/{maxLength}
+            </Txt>
+          ) : null}
+        </View>
+      ) : null}
 
       <TextInput
         value={value}
@@ -360,31 +467,24 @@ export function Field({
         multiline={multiline}
         maxLength={maxLength}
         autoFocus={autoFocus}
+        accessibilityLabel={label}
+        selectionColor={accent}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        // Dictated text arrives as continuous prose; sentence-casing it again
-        // produces stray capitals mid-thought.
         autoCapitalize={multiline ? "sentences" : "none"}
         textAlignVertical={multiline ? "top" : "center"}
         style={[
           type.body as TextStyle,
-          {
-            color: color.text,
-            backgroundColor: color.surfaceAlt,
-            borderRadius: radius.md,
-            borderWidth: 1,
-            borderColor: focused ? tint(accent, 0.4) : color.border,
-            paddingHorizontal: space.lg,
-            paddingVertical: space.md,
-            minHeight: multiline ? 110 : 48,
-          },
+          styles.input,
+          focused && { borderColor: color.borderStrong },
+          { minHeight: multiline ? 120 : 50 },
         ]}
       />
 
       {hint ? (
-        <Text style={[type.small as TextStyle, { color: color.textFaint, fontSize: 12 }]}>
+        <Txt variant="small" c={color.textFaint}>
           {hint}
-        </Text>
+        </Txt>
       ) : null}
     </View>
   );
@@ -394,10 +494,8 @@ export function Field({
 /**
  * A 1–10 picker rendered as ten bars.
  *
- * Bars rather than a slider: a slider invites a value nobody meant, and on a
- * phone it's the hardest control to hit accurately one-handed. Ten taps are
- * ten unambiguous answers, and an unset scale stays visibly unset rather than
- * defaulting to the middle and recording a number the user never chose.
+ * Bars rather than a slider: a slider invites a value nobody meant, and an
+ * unset scale stays visibly unset rather than defaulting to the middle.
  */
 export function Scale({
   value,
@@ -422,6 +520,7 @@ export function Scale({
               key={n}
               accessibilityRole="adjustable"
               accessibilityLabel={`${n} out of 10`}
+              accessibilityState={{ selected: value === n }}
               onPress={() => {
                 void Haptics.selectionAsync();
                 onChange(n);
@@ -430,11 +529,11 @@ export function Scale({
             >
               <View
                 style={{
-                  height: 32,
-                  borderRadius: radius.sm,
-                  backgroundColor: active ? tint(accent, 0.9) : "rgba(255,255,255,0.05)",
-                  borderWidth: 1,
-                  borderColor: active ? tint(accent, 0.5) : color.border,
+                  height: 28 + n * 1.6,
+                  alignSelf: "stretch",
+                  marginTop: "auto",
+                  borderRadius: 3,
+                  backgroundColor: active ? accent : color.surfaceAlt,
                 }}
               />
             </Pressable>
@@ -442,43 +541,47 @@ export function Scale({
         })}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <Text style={[type.small as TextStyle, { color: color.textFaint, fontSize: 11 }]}>
+        <Txt variant="small" c={color.textFaint}>
           {lowLabel}
-        </Text>
+        </Txt>
         <View style={{ flex: 1, alignItems: "center" }}>
           {value !== null ? (
-            <Text style={[type.small as TextStyle, { color: accent, fontWeight: "700" }]}>
+            <Txt variant="small" c={color.text} style={{ fontWeight: "600" }}>
               {value}
-            </Text>
+            </Txt>
           ) : null}
         </View>
-        <Text style={[type.small as TextStyle, { color: color.textFaint, fontSize: 11 }]}>
+        <Txt variant="small" c={color.textFaint}>
           {highLabel}
-        </Text>
+        </Txt>
       </View>
     </View>
   );
 }
 
-/** Small status pill — "Live", "Beta", "Coming soon". */
+/**
+ * A small factual status: "Beta", "Connected". Only when it changes what the
+ * person can expect — never as decoration.
+ */
 export function Badge({ label, accent }: { label: string; accent: string }) {
   return (
     <View
       style={{
-        paddingHorizontal: space.sm,
-        paddingVertical: 3,
-        borderRadius: radius.pill,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 4,
         backgroundColor: tint(accent, 0.14),
-        borderWidth: 1,
-        borderColor: tint(accent, 0.28),
       }}
     >
-      <Text style={[type.label as TextStyle, { color: accent, fontSize: 9 }]}>{label}</Text>
+      <Txt variant="mono" c={accent}>
+        {label}
+      </Txt>
     </View>
   );
 }
 
 // ─── Screen scaffolding ───────────────────────────────────────────────────────
+/** Large serif title, the way a native large-title header reads. */
 export function ScreenHeader({
   title,
   subtitle,
@@ -491,12 +594,14 @@ export function ScreenHeader({
   return (
     <View style={styles.header}>
       <View style={{ flex: 1 }}>
-        <Txt variant="display">{title}</Txt>
         {subtitle ? (
-          <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
+          <Txt variant="small" c={color.textMuted} style={{ marginBottom: space.xs }}>
             {subtitle}
           </Txt>
         ) : null}
+        <Txt variant="display" accessibilityRole="header">
+          {title}
+        </Txt>
       </View>
       {right}
     </View>
@@ -513,18 +618,18 @@ export function SectionTitle({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={[{ marginBottom: space.md, marginTop: space.xl }, style]}>
-      <Label c={accent ?? color.textFaint}>{children}</Label>
+    <View style={[{ marginBottom: space.md, marginTop: space.xxl }, style]}>
+      <Label c={accent ?? color.textMuted}>{children}</Label>
     </View>
   );
 }
 
-/** Empty / zero-data state. Honest placeholder rather than fake content. */
+/** Empty / zero-data state. Honest, plain, and on the page — not boxed. */
 export function EmptyState({
   icon,
   title,
   body,
-  accent = color.textFaint,
+  accent = color.textMuted,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
@@ -532,68 +637,33 @@ export function EmptyState({
   accent?: string;
 }) {
   return (
-    <Card style={{ alignItems: "center", paddingVertical: space.xxl }}>
-      <View
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: radius.lg,
-          backgroundColor: tint(accent, 0.1),
-          alignItems: "center",
-          justifyContent: "center",
-          marginBottom: space.md,
-        }}
-      >
-        <Ionicons name={icon} size={24} color={accent} />
-      </View>
-      <Txt variant="bodyStrong" style={{ textAlign: "center" }}>
-        {title}
-      </Txt>
-      <Txt
-        variant="small"
-        c={color.textMuted}
-        style={{ textAlign: "center", marginTop: 4, maxWidth: 260 }}
-      >
+    <View style={{ alignItems: "flex-start", paddingVertical: space.xl, gap: space.sm }}>
+      <Ionicons name={icon} size={22} color={accent} />
+      <Txt variant="heading">{title}</Txt>
+      <Txt variant="small" c={color.textMuted} style={{ maxWidth: 300 }}>
         {body}
       </Txt>
-    </Card>
+    </View>
   );
 }
 
-/** Soft aurora wash behind a screen. Purely decorative. */
-export function AuroraBackdrop({ accent = color.green }: { accent?: string }) {
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <LinearGradient
-        colors={[tint(accent, 0.13), "transparent"]}
-        style={{
-          position: "absolute",
-          top: -180,
-          left: -120,
-          width: 420,
-          height: 420,
-          borderRadius: 210,
-        }}
-      />
-      <LinearGradient
-        colors={[tint(color.purple, 0.1), "transparent"]}
-        style={{
-          position: "absolute",
-          top: 120,
-          right: -160,
-          width: 380,
-          height: 380,
-          borderRadius: 190,
-        }}
-      />
-    </View>
-  );
+/**
+ * Retired: the aurora wash was decoration. Kept as a no-op so any screen not
+ * yet cleaned up still compiles; new code must not use it.
+ *
+ * @deprecated
+ */
+export function AuroraBackdrop(_props: { accent?: string }) {
+  return null;
 }
 
 /** Three-dot typing indicator. */
 export function TypingDots({ accent }: { accent: string }) {
   return (
-    <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
+    <View
+      style={{ flexDirection: "row", gap: 5, alignItems: "center" }}
+      accessibilityLabel="Writing a reply"
+    >
       {[0, 1, 2].map((i) => (
         <Dot key={i} accent={accent} delay={i * 160} />
       ))}
@@ -605,7 +675,6 @@ function Dot({ accent, delay }: { accent: string; delay: number }) {
   const opacity = useSharedValue(0.3);
 
   useEffect(() => {
-    // Stagger each dot, then pulse forever on the UI thread.
     opacity.value = withDelay(
       delay,
       withRepeat(
@@ -628,39 +697,102 @@ function Dot({ accent, delay }: { accent: string; delay: number }) {
 // ─── Navigation ───────────────────────────────────────────────────────────────
 /**
  * Bottom inset for scrollable tab screens. On iOS the tab bar floats over the
- * content (so it can blur what's beneath), which means the last card needs
+ * content (so it can blur what's beneath), which means the last row needs
  * this much room to scroll clear of it.
  */
 export const TAB_BAR_CLEARANCE = Platform.OS === "ios" ? 120 : space.xxxl;
 
-/** Round back control for screens that draw their own header. */
+/** Back control for screens that draw their own header. A chevron, not a pill. */
 export function BackButton({ onPress, label }: { onPress?: () => void; label?: string }) {
   const router = useRouter();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label ?? "Back"}
-      hitSlop={10}
+      hitSlop={12}
       onPress={() => {
-        void Haptics.selectionAsync();
         if (onPress) onPress();
         else if (router.canGoBack()) router.back();
         else router.replace("/(tabs)" as never);
       }}
-      style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.6 }]}
+      style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.5 }]}
     >
-      <Ionicons name="chevron-back" size={20} color={color.text} />
-      {label ? (
-        <Text style={[type.small as TextStyle, { color: color.text, fontWeight: "600" }]}>
-          {label}
-        </Text>
-      ) : null}
+      <Ionicons name="chevron-back" size={24} color={color.text} />
+      {label ? <Txt variant="body">{label}</Txt> : null}
     </Pressable>
   );
 }
 
+// ─── Bottom sheet ─────────────────────────────────────────────────────────────
+/**
+ * A native-feeling bottom sheet: slides up, follows the finger, and dismisses
+ * on a downward flick, a tap on the scrim, or the system back gesture.
+ */
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const y = useSharedValue(height);
+
+  useEffect(() => {
+    y.value = visible ? withSpring(0, motion.springSoft) : height;
+  }, [visible, height, y]);
+
+  const close = () => {
+    y.value = withTiming(height, { duration: motion.normal }, () => runOnJS(onClose)());
+  };
+
+  const pan = Gesture.Pan()
+    .activeOffsetY(8)
+    .onUpdate((e) => {
+      // Follows the finger down; resists going up past its resting place.
+      y.value = e.translationY > 0 ? e.translationY : e.translationY * 0.15;
+    })
+    .onEnd((e) => {
+      if (e.translationY > 120 || e.velocityY > 900) {
+        y.value = withTiming(height, { duration: motion.fast }, () => runOnJS(onClose)());
+      } else {
+        y.value = withSpring(0, motion.spring);
+      }
+    });
+
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      {/* Modals render outside the app's root view, so gestures need their own. */}
+      <GestureHandlerRootView style={{ flex: 1 }}>
+      <Pressable style={styles.scrim} onPress={close} accessibilityLabel="Close" />
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          style={[styles.sheet, { paddingBottom: insets.bottom + space.xl }, sheetStyle]}
+          accessibilityViewIsModal
+        >
+          <View style={styles.grabber} />
+          {title ? (
+            <Txt variant="title" style={{ marginBottom: space.lg }}>
+              {title}
+            </Txt>
+          ) : null}
+          {children}
+        </Animated.View>
+      </GestureDetector>
+      </GestureHandlerRootView>
+    </Modal>
+  );
+}
+
 // ─── Loading ──────────────────────────────────────────────────────────────────
-/** Shimmering placeholder block. Shapes the page before data lands. */
+/** Placeholder block in the shape of what's coming. */
 export function Skeleton({
   height = 16,
   width = "100%",
@@ -670,20 +802,15 @@ export function Skeleton({
   width?: ViewStyle["width"];
   style?: StyleProp<ViewStyle>;
 }) {
-  const opacity = useSharedValue(0.35);
+  const opacity = useSharedValue(0.5);
   useEffect(() => {
-    opacity.value = withRepeat(withTiming(0.8, { duration: 850 }), -1, true);
+    opacity.value = withRepeat(withTiming(0.9, { duration: 900 }), -1, true);
   }, [opacity]);
   const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return (
     <Animated.View
       style={[
-        {
-          height,
-          width,
-          borderRadius: radius.sm,
-          backgroundColor: color.surfaceAlt,
-        },
+        { height, width, borderRadius: 4, backgroundColor: color.surfaceAlt },
         animated,
         style,
       ]}
@@ -691,75 +818,64 @@ export function Skeleton({
   );
 }
 
-/** A card-shaped skeleton — the common case. */
+/** A row-shaped skeleton, matching Row's rhythm. */
 export function SkeletonCard({ lines = 2 }: { lines?: number }) {
   return (
-    <Card style={{ gap: space.sm, marginBottom: space.sm }}>
-      <Skeleton height={20} width="55%" />
-      {Array.from({ length: lines }, (_, i) => (
-        <Skeleton key={i} height={12} width={i === lines - 1 ? "70%" : "100%"} />
+    <View style={{ gap: space.sm, paddingVertical: space.lg }}>
+      <Skeleton height={18} width="55%" />
+      {Array.from({ length: lines - 1 }, (_, i) => (
+        <Skeleton key={i} height={12} width={i === lines - 2 ? "70%" : "100%"} />
       ))}
-    </Card>
+    </View>
   );
 }
 
 // ─── Brand ────────────────────────────────────────────────────────────────────
-/** The Kinextion mark: two interlocking aurora rings, gently breathing. */
+/** The Kinextion mark: two interlocking rings, the two guides. */
 export function BrandMark({ size = 64, animate = true }: { size?: number; animate?: boolean }) {
-  const pulse = useSharedValue(1);
+  const breath = useSharedValue(1);
   useEffect(() => {
     if (!animate) return;
-    pulse.value = withRepeat(
-      withSequence(withTiming(1.06, { duration: 1400 }), withTiming(1, { duration: 1400 })),
+    // Slow enough to read as breathing, not as a loading spinner.
+    breath.value = withRepeat(
+      withSequence(withTiming(1.04, { duration: 2400 }), withTiming(1, { duration: 2400 })),
       -1,
       false
     );
-  }, [animate, pulse]);
-  const animated = useAnimatedStyle(() => ({
-    transform: [{ scale: pulse.value }],
-  }));
+  }, [animate, breath]);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: breath.value }] }));
   const ring = size * 0.62;
+  const stroke = Math.max(1.5, size * 0.045);
 
   return (
-    <Animated.View style={[{ width: size, height: size }, glow(color.green, 0.45), animated]}>
-      <LinearGradient
-        colors={[tint(color.green, 0.22), tint(color.purple, 0.22)]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{
-          flex: 1,
-          borderRadius: size * 0.3,
-          borderWidth: 1,
-          borderColor: color.borderStrong,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <View style={{ width: ring * 1.45, height: ring }}>
-          <View
-            style={{
-              position: "absolute",
-              left: 0,
-              width: ring,
-              height: ring,
-              borderRadius: ring / 2,
-              borderWidth: size * 0.06,
-              borderColor: color.green,
-            }}
-          />
-          <View
-            style={{
-              position: "absolute",
-              right: 0,
-              width: ring,
-              height: ring,
-              borderRadius: ring / 2,
-              borderWidth: size * 0.06,
-              borderColor: color.purple,
-            }}
-          />
-        </View>
-      </LinearGradient>
+    <Animated.View
+      style={[{ width: size, height: size, alignItems: "center", justifyContent: "center" }, animated]}
+      accessibilityLabel="Kinextion"
+    >
+      <View style={{ width: ring * 1.45, height: ring }}>
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            width: ring,
+            height: ring,
+            borderRadius: ring / 2,
+            borderWidth: stroke,
+            borderColor: color.green,
+          }}
+        />
+        <View
+          style={{
+            position: "absolute",
+            right: 0,
+            width: ring,
+            height: ring,
+            borderRadius: ring / 2,
+            borderWidth: stroke,
+            borderColor: color.purple,
+          }}
+        />
+      </View>
     </Animated.View>
   );
 }
@@ -771,7 +887,7 @@ export function IconField({
   onChangeText,
   placeholder,
   secure,
-  accent = color.green,
+  accent = color.text,
   inputProps,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
@@ -786,22 +902,15 @@ export function IconField({
   const [revealed, setRevealed] = useState(false);
 
   return (
-    <View
-      style={[
-        styles.iconField,
-        focused && {
-          borderColor: tint(accent, 0.55),
-          backgroundColor: tint(accent, 0.05),
-        },
-      ]}
-    >
-      <Ionicons name={icon} size={18} color={focused ? accent : color.textFaint} />
+    <View style={[styles.iconField, focused && { borderColor: color.borderStrong }]}>
+      <Ionicons name={icon} size={18} color={focused ? color.text : color.textFaint} />
       <TextInput
         {...inputProps}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={color.textFaint}
+        accessibilityLabel={placeholder}
         secureTextEntry={secure && !revealed}
         selectionColor={accent}
         onFocus={(e) => {
@@ -817,11 +926,9 @@ export function IconField({
       {secure ? (
         <Pressable
           hitSlop={10}
+          accessibilityRole="button"
           accessibilityLabel={revealed ? "Hide password" : "Show password"}
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setRevealed((r) => !r);
-          }}
+          onPress={() => setRevealed((r) => !r)}
         >
           <Ionicons
             name={revealed ? "eye-off-outline" : "eye-outline"}
@@ -834,11 +941,11 @@ export function IconField({
   );
 }
 
-/** Inline error/notice banner. */
+/** Inline error/notice. A tinted line, not a boxed alert. */
 export function Notice({
   children,
   accent = color.red,
-  icon = "alert-circle",
+  icon = "alert-circle-outline",
 }: {
   children: ReactNode;
   accent?: string;
@@ -847,19 +954,20 @@ export function Notice({
   return (
     <Animated.View
       entering={FadeIn.duration(200)}
+      accessibilityRole="alert"
       style={{
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: "flex-start",
         gap: space.sm,
         padding: space.md,
         borderRadius: radius.md,
         backgroundColor: tint(accent, 0.1),
-        borderWidth: 1,
-        borderColor: tint(accent, 0.25),
       }}
     >
-      <Ionicons name={icon} size={16} color={accent} />
-      <Text style={[type.small as TextStyle, { color: accent, flex: 1 }]}>{children}</Text>
+      <Ionicons name={icon} size={16} color={accent} style={{ marginTop: 1 }} />
+      <Txt variant="small" c={color.text} style={{ flex: 1 }}>
+        {children}
+      </Txt>
     </Animated.View>
   );
 }
@@ -869,36 +977,44 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: color.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: color.border,
     ...shadow.card,
   },
-  btn: {
-    borderRadius: radius.pill,
-    overflow: "hidden",
-    ...glow(color.green, 0.22),
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingVertical: space.lg,
+    minHeight: 52,
   },
-  btnInner: {
+  btn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: space.sm,
-    paddingVertical: 15,
+    minHeight: 52,
     paddingHorizontal: space.xxl,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
   },
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
     paddingHorizontal: space.md,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
+    paddingVertical: space.sm,
+    borderRadius: radius.sm,
+  },
+  input: {
+    color: color.text,
+    backgroundColor: color.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
+    borderColor: "transparent",
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
   },
   header: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "flex-end",
     marginBottom: space.xl,
   },
   backBtn: {
@@ -906,14 +1022,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     alignSelf: "flex-start",
     gap: 2,
-    minWidth: 40,
-    height: 40,
-    paddingHorizontal: space.sm,
-    borderRadius: radius.pill,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: color.border,
-    marginBottom: space.lg,
+    minWidth: 44,
+    height: 44,
+    marginLeft: -space.sm,
+    marginBottom: space.sm,
   },
   iconField: {
     flexDirection: "row",
@@ -922,7 +1034,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     backgroundColor: color.surface,
     borderWidth: 1,
-    borderColor: color.border,
-    borderRadius: radius.lg,
+    borderColor: "transparent",
+    borderRadius: radius.md,
+  },
+  scrim: {
+    flex: 1,
+    backgroundColor: color.scrim,
+  },
+  sheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: color.surface,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingHorizontal: space.gutter,
+    paddingTop: space.sm,
+    ...shadow.lifted,
+  },
+  grabber: {
+    alignSelf: "center",
+    width: 36,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: color.borderStrong,
+    marginBottom: space.lg,
   },
 });

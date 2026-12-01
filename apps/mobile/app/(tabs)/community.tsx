@@ -18,7 +18,6 @@ import type { BallotView, CycleView, MyWeekView, WeekView } from "@kinextion/sha
 
 import {
   TAB_BAR_CLEARANCE,
-  AuroraBackdrop,
   Button,
   Card,
   Chip,
@@ -156,7 +155,6 @@ export default function CommunityScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
-      <AuroraBackdrop accent={color.teal} />
       <ScrollView
         contentContainerStyle={{
           padding: space.xl,

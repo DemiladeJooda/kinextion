@@ -61,7 +61,6 @@
       "expo-font",
       "expo-asset",
       "expo-notifications",
-      "expo-splash-screen",
       [
         "expo-splash-screen",
         {

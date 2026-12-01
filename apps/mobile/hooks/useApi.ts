@@ -62,6 +62,11 @@ function useLiveApi() {
       startAway: (input: { reason: api.AwayReason; until?: string; habitIds?: string[] }) =>
         withToken((token) => api.startAway(token, input)),
       endAway: () => withToken(api.endAway),
+      listInvestigations: () => withToken(api.listInvestigations),
+      checkInInvestigation: (id: string, answer: api.InvestigationAnswer) =>
+        withToken((token) => api.checkInInvestigation(token, id, answer)),
+      closeInvestigation: (id: string, outcome: "resolved" | "closed") =>
+        withToken((token) => api.closeInvestigation(token, id, outcome)),
       getHabitShares: (habitId: string) => withToken((token) => api.getHabitShares(token, habitId)),
       shareHabit: (habitId: string, communityId: string) =>
         withToken((token) => api.shareHabit(token, habitId, communityId)),

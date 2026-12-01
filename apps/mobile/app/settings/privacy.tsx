@@ -17,8 +17,7 @@ import { Stack, useRouter } from "expo-router";
 import { useAuth } from "../../lib/auth";
 import { Ionicons } from "@expo/vector-icons";
 
-import {
-  AuroraBackdrop,
+import {
   Button,
   Card,
   Label,
@@ -47,7 +46,7 @@ const PROTECTIONS = [
   {
     icon: "calendar-outline" as const,
     title: "Calendars are reduced to shape",
-    body: "If you connect a calendar, only the timing of your days is kept — when you're booked and where the gaps are. Titles, people and locations are discarded before anything is saved.",
+    body: "If you connect a calendar, only the timing of your days is kept — when you're booked and where the gaps are. Titles, people and locations are discarded before anything is saved. If you also switch on “Let your guides see today’s events”, they can read today’s and tomorrow’s titles and times while answering. That is read live and never saved.",
   },
   {
     icon: "person-outline" as const,
@@ -140,7 +139,6 @@ export default function PrivacyScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.blue} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

@@ -13,7 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import type { DiscoverResponseView } from "@kinextion/shared";
 
-import { AuroraBackdrop, Label, PressCard, ScreenHeader, Txt } from "../../../components/ui";
+import { Label, PressCard, ScreenHeader, Txt } from "../../../components/ui";
 import { useApi } from "../../../hooks/useApi";
 import { color, radius, space, tint } from "../../../theme";
 
@@ -57,7 +57,6 @@ export default function DiscoverResponseScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
-      <AuroraBackdrop accent={color.purple} />
       <View
         style={{
           height: 280,

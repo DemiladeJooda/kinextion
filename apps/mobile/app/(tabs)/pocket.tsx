@@ -1,112 +1,122 @@
+/**
+ * Tools — the camera features, grouped by what you'd use them for.
+ *
+ * These used to be five identical tinted cards, each with an icon tile in a
+ * colour that meant nothing in particular. They're now rows under the three
+ * questions they answer, in the same quiet type as everything else. They're
+ * also where "Working it out" sends people for evidence: a guide looking into
+ * a sore back may ask for a look at a squat or at a desk.
+ */
+
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeInDown } from "react-native-reanimated";
 
-import {
-  TAB_BAR_CLEARANCE,
-  AuroraBackdrop,
-  Badge,
-  PressCard,
-  ScreenHeader,
-  Txt,
-} from "../../components/ui";
-import { color, radius, space, tint } from "../../theme";
+import { TAB_BAR_CLEARANCE, Badge, Label, Row, ScreenHeader, Txt } from "../../components/ui";
+import { color, space } from "../../theme";
 
-const FEATURES = [
+type Tool = {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  body: string;
+  href: string;
+  beta?: boolean;
+};
+
+const GROUPS: { label: string; tools: Tool[] }[] = [
   {
-    icon: "person-circle-outline" as const,
-    title: "Your avatar",
-    body: "Scan yourself. See yourself doing it.",
-    accent: color.teal,
-    href: "/avatar",
+    label: "How you move",
+    tools: [
+      {
+        icon: "body-outline",
+        title: "Form check",
+        body: "Each checkpoint of a lift, scored with the reason.",
+        href: "/features/form",
+      },
+      {
+        icon: "pulse-outline",
+        title: "Live pose",
+        body: "A skeleton over your movement as it happens.",
+        href: "/features/pose-preview",
+        beta: true,
+      },
+    ],
   },
   {
-    icon: "videocam-outline" as const,
-    title: "Smart Referee",
-    body: "Calls the game, and shows you why.",
-    accent: color.green,
-    href: "/features/referee",
+    label: "Where you live and work",
+    tools: [
+      {
+        icon: "scan-outline",
+        title: "Your space",
+        body: "Reads a room or a desk and names what to change.",
+        href: "/features/environment",
+      },
+    ],
   },
   {
-    icon: "body-outline" as const,
-    title: "Form Control",
-    body: "Each checkpoint scored, with the reason.",
-    accent: color.amber,
-    href: "/features/form",
-  },
-  {
-    icon: "color-filter-outline" as const,
-    title: "Environment Design",
-    body: "Reads your actual room. Names the fixes.",
-    accent: color.teal,
-    href: "/features/environment",
-  },
-  {
-    icon: "body-outline" as const,
-    title: "Live Pose Preview",
-    body: "Real-time skeleton overlay, beta.",
-    accent: color.purple,
-    href: "/features/pose-preview",
+    label: "Play",
+    tools: [
+      {
+        icon: "videocam-outline",
+        title: "Referee",
+        body: "Calls the play, and shows you why.",
+        href: "/features/referee",
+      },
+      {
+        icon: "person-circle-outline",
+        title: "Your avatar",
+        body: "A likeness of you, doing the thing.",
+        href: "/avatar",
+      },
+    ],
   },
 ];
 
-export default function PocketScreen() {
+export default function ToolsScreen() {
   const router = useRouter();
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
-      <AuroraBackdrop accent={color.amber} />
       <ScrollView
         contentContainerStyle={{
-          padding: space.xl,
+          paddingHorizontal: space.gutter,
+          paddingTop: space.xxl,
           paddingBottom: TAB_BAR_CLEARANCE,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader
-          title="In your pocket"
-          subtitle="Point your camera. Kinextion tells you what it sees."
-        />
+        <ScreenHeader title="Tools" subtitle="Point the camera. Kinextion tells you what it sees." />
 
-        <View style={{ gap: space.md }}>
-          {FEATURES.map((f, i) => (
-            <Animated.View key={f.title} entering={FadeInDown.duration(450).delay(i * 90)}>
-              <PressCard
-                accent={f.accent}
-                onPress={() => router.push(f.href as never)}
-                style={{ padding: space.lg }}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-                  <View
-                    style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: radius.md,
-                      backgroundColor: tint(f.accent, 0.14),
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Ionicons name={f.icon} size={23} color={f.accent} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Txt variant="bodyStrong">{f.title}</Txt>
-                    <Txt variant="small" c={color.textMuted} style={{ marginTop: 1 }}>
-                      {f.body}
-                    </Txt>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={color.textFaint} />
-                </View>
-              </PressCard>
-            </Animated.View>
+        <View style={{ gap: space.section, marginTop: space.lg }}>
+          {GROUPS.map((g) => (
+            <View key={g.label}>
+              <Label>{g.label}</Label>
+              <View style={{ marginTop: space.xs }}>
+                {g.tools.map((t, i) => (
+                  <Row
+                    key={t.title}
+                    title={t.title}
+                    detail={t.body}
+                    divider={i < g.tools.length - 1}
+                    leading={<Ionicons name={t.icon} size={22} color={color.textMuted} />}
+                    trailing={
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                        {t.beta ? <Badge label="Beta" accent={color.textMuted} /> : null}
+                        <Ionicons name="chevron-forward" size={16} color={color.textFaint} />
+                      </View>
+                    }
+                    onPress={() => router.push(t.href as never)}
+                  />
+                ))}
+              </View>
+            </View>
           ))}
         </View>
 
-        <View style={{ alignItems: "center", marginTop: space.xl }}>
-          <Badge label="Photos are analysed, never saved" accent={color.textFaint} />
-        </View>
+        <Txt variant="small" c={color.textFaint} style={{ marginTop: space.section }}>
+          What the camera sees is analysed and then discarded. Nothing is saved unless you choose to share it.
+        </Txt>
       </ScrollView>
     </SafeAreaView>
   );

@@ -8,20 +8,17 @@
  *
  * The form lives inline rather than on its own route so "from scratch" doesn't
  * add a second screen to back out of.
+ *
+ * Composition: one way in is the focal one (working it out with Althea, the
+ * route most likely to end in a habit the right size); the rest are rows on
+ * the page. No icon tiles, no colour per option.
  */
 
 import { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  View,
-} from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import {
   HabitForm,
@@ -30,15 +27,9 @@ import {
   type HabitFormValues,
 } from "../../components/HabitForm";
 import { BUILDING_SOFT_LIMIT } from "@kinextion/shared";
-import {
-  AuroraBackdrop,
-  Card,
-  PressCard,
-  ScreenHeader,
-  Txt,
-} from "../../components/ui";
+import { Button, Divider, Row, ScreenHeader, TextLink, Txt } from "../../components/ui";
 import { useAppState } from "../../lib/store";
-import { color, radius, space, tint } from "../../theme";
+import { color, guideColor, space } from "../../theme";
 
 export default function NewHabitScreen() {
   const router = useRouter();
@@ -69,14 +60,13 @@ export default function NewHabitScreen() {
     >
       <Stack.Screen
         options={{
-          title: mode === "build" ? "New habit" : "Add a habit",
+          title: "",
           headerStyle: { backgroundColor: color.bg },
           headerShadowVisible: false,
           headerTintColor: color.text,
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.amber} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -84,8 +74,9 @@ export default function NewHabitScreen() {
       >
         <ScrollView
           contentContainerStyle={{
-            padding: space.xl,
-            paddingBottom: space.xxxl,
+            paddingHorizontal: space.gutter,
+            paddingTop: space.md,
+            paddingBottom: space.section,
           }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -104,86 +95,56 @@ export default function NewHabitScreen() {
               {/* A nudge, never a block: three in progress is plenty to
                   build at once. Our own call, so the copy doesn't cite a study. */}
               {building >= BUILDING_SOFT_LIMIT ? (
-                <Card accent={color.blue} style={{ marginBottom: space.lg }}>
-                  <Txt variant="bodyStrong" c={color.blue}>
-                    You&apos;re building {building} already
+                <View style={{ borderLeftWidth: 2, borderLeftColor: color.amber, paddingLeft: space.lg, marginBottom: space.xxxl, gap: space.xs }}>
+                  <Txt variant="bodyStrong">You&apos;re building {building} already</Txt>
+                  <Txt variant="small" c={color.textMuted}>
+                    That&apos;s plenty to build at once. Want to make one of them smaller instead? You can still add another below.
                   </Txt>
-                  <Txt
-                    variant="small"
-                    c={color.textMuted}
-                    style={{ marginTop: 3 }}
-                  >
-                    That&apos;s plenty to build at once. Want to make one of
-                    them smaller instead? You can still add another below.
-                  </Txt>
-                  <Pressable
-                    onPress={() => router.back()}
-                    accessibilityRole="button"
-                    hitSlop={8}
-                    style={{ marginTop: space.sm }}
-                  >
-                    <Txt
-                      variant="small"
-                      c={color.blue}
-                      style={{ fontWeight: "700" }}
-                    >
-                      Back to my habits →
-                    </Txt>
-                  </Pressable>
-                </Card>
+                  <View style={{ alignSelf: "flex-start", marginTop: space.xs }}>
+                    <TextLink label="Back to my habits" onPress={() => router.back()} />
+                  </View>
+                </View>
               ) : null}
 
-              <View style={{ gap: space.md }}>
-                <Animated.View entering={FadeInDown.duration(400)}>
-                  <RouteCard
-                    icon="chatbubbles"
-                    accent={color.green}
-                    title="Work it out with Althea"
-                    body="Tell her what you want to try. She'll push back, shrink it or stretch it until it's the right size for you."
-                    onPress={() => router.push("/habit/negotiate" as never)}
-                  />
-                </Animated.View>
+              {/* The focal way in. */}
+              <Animated.View entering={FadeIn.duration(400)}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: guideColor.altheo }} />
+                  <Txt variant="label" c={color.textMuted}>
+                    Althea
+                  </Txt>
+                </View>
+                <Txt variant="title" style={{ marginTop: space.sm }}>
+                  Tell her what you want to try.
+                </Txt>
+                <Txt variant="body" c={color.textMuted} style={{ marginTop: space.sm }}>
+                  She&apos;ll push back, shrink it or stretch it until it&apos;s the right size for you.
+                </Txt>
+                <Button label="Work it out with Althea" style={{ marginTop: space.xl }} onPress={() => router.push("/habit/negotiate" as never)} />
+              </Animated.View>
 
-                <Animated.View entering={FadeInDown.duration(400).delay(20)}>
-                  <RouteCard
-                    icon="list"
-                    accent={color.green}
-                    title="Pick from a short list"
-                    body="A few ready-made habits for your goal, each already small and attached to part of your day."
-                    onPress={() => router.push("/habit/starter" as never)}
-                  />
-                </Animated.View>
-
-                <Animated.View entering={FadeInDown.duration(400).delay(35)}>
-                  <RouteCard
-                    icon="sparkles"
-                    accent={color.purple}
-                    title="Suggest some for me"
-                    body="Reads your goals, what's working, your check-ins and anything you've connected — then proposes a few with the reason for each."
-                    onPress={() => router.push("/habit/suggest" as never)}
-                  />
-                </Animated.View>
-
-                <Animated.View entering={FadeInDown.duration(400).delay(70)}>
-                  <RouteCard
-                    icon="mic"
-                    accent={color.teal}
-                    title="Talk it through"
-                    body="Describe your day out loud — tap the mic on your keyboard — and it'll ask a couple of questions, then draft habits that fit round it."
-                    onPress={() => router.push("/habit/discover" as never)}
-                  />
-                </Animated.View>
-
-                <Animated.View entering={FadeInDown.duration(400).delay(140)}>
-                  <RouteCard
-                    icon="create-outline"
-                    accent={color.amber}
-                    title="I know what I want"
-                    body="Straight to the builder: when it happens, the tiny version, how often."
-                    onPress={() => setMode("build")}
-                  />
-                </Animated.View>
-              </View>
+              <Animated.View entering={FadeIn.duration(400).delay(120)} style={{ marginTop: space.section }}>
+                <Txt variant="label" c={color.textMuted} style={{ marginBottom: space.sm }}>
+                  Other ways in
+                </Txt>
+                <Divider />
+                <Row
+                  title="Pick from a short list"
+                  detail="A few ready-made habits for your goal, each already small and attached to part of your day."
+                  onPress={() => router.push("/habit/starter" as never)}
+                />
+                <Row
+                  title="Suggest some for me"
+                  detail="Reads your goals, what's working, your check-ins and anything you've connected, then proposes a few with the reason for each."
+                  onPress={() => router.push("/habit/suggest" as never)}
+                />
+                <Row
+                  title="Talk it through"
+                  detail="Describe your day out loud, using the mic on your keyboard. It asks a couple of questions, then drafts habits that fit round it."
+                  onPress={() => router.push("/habit/discover" as never)}
+                />
+                <Row title="I know what I want" detail="Straight to the builder: when it happens, the tiny version, how often." onPress={() => setMode("build")} divider={false} />
+              </Animated.View>
             </>
           ) : (
             <>
@@ -205,46 +166,5 @@ export default function NewHabitScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
-  );
-}
-
-function RouteCard({
-  icon,
-  accent,
-  title,
-  body,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  accent: string;
-  title: string;
-  body: string;
-  onPress: () => void;
-}) {
-  return (
-    <PressCard accent={accent} onPress={onPress}>
-      <View style={{ flexDirection: "row", gap: space.lg }}>
-        <View
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: radius.md,
-            backgroundColor: tint(accent, 0.14),
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Ionicons name={icon} size={21} color={accent} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Txt variant="bodyStrong" c={accent}>
-            {title}
-          </Txt>
-          <Txt variant="small" c={color.textMuted} style={{ marginTop: 3 }}>
-            {body}
-          </Txt>
-        </View>
-      </View>
-    </PressCard>
   );
 }

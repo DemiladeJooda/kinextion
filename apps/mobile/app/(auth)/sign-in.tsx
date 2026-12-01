@@ -7,7 +7,6 @@ import * as Haptics from "expo-haptics";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import {
-  AuroraBackdrop,
   BrandMark,
   Button,
   IconField,
@@ -55,7 +54,6 @@ export default function SignInScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
-      <AuroraBackdrop accent={color.green} />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}

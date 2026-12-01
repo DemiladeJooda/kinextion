@@ -16,7 +16,6 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 
 import {
-  AuroraBackdrop,
   Button,
   Card,
   Label,
@@ -132,7 +131,6 @@ export default function NotificationSettingsScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.amber} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}
@@ -200,7 +198,7 @@ export default function NotificationSettingsScreen() {
                     false: "rgba(255,255,255,0.08)",
                     true: tint(color.amber, 0.45),
                   }}
-                  thumbColor={habitReminders ? color.amber : "#64748B"}
+                  thumbColor={habitReminders ? color.amber : color.textFaint}
                 />
               </View>
             </Card>
@@ -235,7 +233,7 @@ export default function NotificationSettingsScreen() {
                     false: "rgba(255,255,255,0.08)",
                     true: tint(color.amber, 0.45),
                   }}
-                  thumbColor={enabled ? color.amber : "#64748B"}
+                  thumbColor={enabled ? color.amber : color.textFaint}
                 />
               </View>
             </Card>

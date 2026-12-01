@@ -17,7 +17,7 @@ import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { AVATAR_MOODS, type AvatarMoodId } from "@kinextion/shared";
 
-import { AuroraBackdrop, Button, Notice, Txt } from "../../components/ui";
+import { Button, Notice, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { readImage, saveImage, storeScan } from "../../lib/avatar";
 import { color, radius, space, tint } from "../../theme";
@@ -130,7 +130,6 @@ export default function CreateAvatarScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
         {header}
-        <AuroraBackdrop accent={color.teal} />
         <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.lg }}>
           <Txt variant="display">See yourself doing it.</Txt>
           <Txt variant="body" c={color.textMuted} style={{ fontSize: 17, lineHeight: 25 }}>
@@ -158,7 +157,6 @@ export default function CreateAvatarScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
         {header}
-        <AuroraBackdrop accent={color.teal} />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, gap: space.xl }}>
           {stage === "making" ? (
             <>

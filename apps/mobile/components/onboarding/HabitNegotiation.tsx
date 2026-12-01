@@ -8,8 +8,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, {
   Easing,
@@ -25,12 +23,12 @@ import Animated, {
 } from "react-native-reanimated";
 import type { HabitProposal, HelpStyleId, SessionTurn } from "@kinextion/shared";
 
-import { Button, Chip, Txt } from "../ui";
+import { Button, Chip, Divider, Txt } from "../ui";
 import { useApi } from "../../hooks/useApi";
-import { color, radius, space, tint } from "../../theme";
-import { AnswerDock, LiveOrb, useGuideVoice, type StagePhase } from "./voice-stage";
+import { color, font, guideColor, radius, space, tint } from "../../theme";
+import { AnswerDock, GuideName, LiveOrb, useGuideVoice, type StagePhase } from "./voice-stage";
 
-const COLORS = [color.green, color.teal] as const;
+const ACCENT = guideColor.altheo;
 
 const WHEN: Record<HabitProposal["timeWindow"], string> = {
   morning: "Mornings",
@@ -151,72 +149,82 @@ export function HabitNegotiation({
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, padding: space.xl }}>
-      <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-        <Pressable onPress={() => { hush(); onSkip(); }} hitSlop={12}>
-          <Txt variant="small" c={color.textFaint}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, paddingHorizontal: space.gutter, paddingBottom: space.lg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: space.md }}>
+        <GuideName name="Althea" accent={ACCENT} />
+        <Pressable onPress={() => { hush(); onSkip(); }} hitSlop={12} accessibilityRole="button" style={({ pressed }) => [pressed && { opacity: 0.5 }]}>
+          <Txt variant="small" c={color.textMuted}>
             I'll pick a habit later
           </Txt>
         </Pressable>
       </View>
 
-      <LiveOrb phase={phase} volume={listener.volume} colors={COLORS} size={proposal ? 72 : 124} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Althea"} />
+      <LiveOrb phase={phase} volume={listener.volume} accent={ACCENT} size={proposal ? 56 : 112} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Althea"} />
 
       <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {line ? (
-          <Animated.View key={line} entering={FadeInDown.duration(450)}>
-            <Txt variant="heading" style={{ textAlign: "center", fontWeight: "600", lineHeight: 28 }}>
+          <Animated.View key={line} entering={FadeIn.duration(550)}>
+            <Txt variant={proposal ? "heading" : "title"} style={{ textAlign: "center", fontWeight: proposal ? "500" : undefined }} accessibilityRole="header">
               {line}
             </Txt>
           </Animated.View>
         ) : null}
 
         {notice ? (
-          <Txt variant="small" c={color.amber} style={{ textAlign: "center", marginTop: space.sm }}>
+          <Txt variant="small" c={color.textMuted} style={{ textAlign: "center", marginTop: space.sm }}>
             {notice}
           </Txt>
         ) : null}
 
         {proposal ? (
-          <Animated.View entering={FadeInUp.duration(500)} layout={LinearTransition.springify().damping(18)} style={{ marginTop: space.xl }}>
-            <View style={{ borderRadius: radius.xl, padding: space.xl, backgroundColor: color.surface, borderWidth: 1, borderColor: tint(color.green, 0.35), gap: space.md }}>
-              <Txt variant="label" c={color.green}>
-                ON THE TABLE
+          <Animated.View entering={FadeInUp.duration(500)} layout={LinearTransition.springify().damping(24)} style={{ marginTop: space.xxl }}>
+            {/* The one thing on this screen that earns a surface: it's what you're agreeing to. */}
+            <View style={{ borderRadius: radius.lg, paddingHorizontal: space.xl, paddingVertical: space.xl, backgroundColor: color.surface }}>
+              <Txt variant="label" c={color.textMuted}>
+                On the table
               </Txt>
-              <Txt variant="title">{proposal.name}</Txt>
-              <Row icon="link-outline" text={proposal.anchor} />
-              <Row icon="leaf-outline" text={proposal.tiny} note="On a bad day, this still counts" />
-              <Row icon="flame-outline" text={proposal.full} note="On a good day" />
-              <Row icon="calendar-outline" text={`${daysLabel(proposal.daysPerWeek)} · ${WHEN[proposal.timeWindow]}`} />
+              <Txt variant="title" style={{ marginTop: space.xs, marginBottom: space.md }}>
+                {proposal.name}
+              </Txt>
+              <Term label="When" text={proposal.anchor} />
+              <Term label="On a bad day" text={proposal.tiny} note="This still counts" />
+              <Term label="On a good day" text={proposal.full} />
+              <Term label="How often" text={`${daysLabel(proposal.daysPerWeek)}, ${WHEN[proposal.timeWindow].toLowerCase()}`} last />
             </View>
 
-            <View style={{ flexDirection: "row", gap: space.sm, justifyContent: "center", marginTop: space.md }}>
-              <Chip label="Smaller" icon="remove" accent={color.amber} onPress={() => nudge("Make it smaller.")} />
-              <Chip label="Bigger" icon="add" accent={color.teal} onPress={() => nudge("I could do more than that. Make it bigger.")} />
+            <View style={{ flexDirection: "row", gap: space.sm, justifyContent: "center", marginTop: space.lg }}>
+              <Chip label="Smaller" icon="remove" onPress={() => nudge("Make it smaller.")} />
+              <Chip label="Bigger" icon="add" onPress={() => nudge("I could do more than that. Make it bigger.")} />
             </View>
 
-            <Button label="This feels right" accent={color.green} style={{ marginTop: space.md }} disabled={thinking} onPress={() => setAgreed(true)} />
+            <Button label="This feels right" style={{ marginTop: space.lg }} disabled={thinking} onPress={() => setAgreed(true)} />
           </Animated.View>
         ) : null}
       </ScrollView>
 
-      <AnswerDock phase={phase} canListen={canListen} partial={listener.partial} error={listener.error} accent={color.green} onSend={(t) => { talking.current = false; send(t); }} placeholder="What do you want to try?" />
+      <AnswerDock phase={phase} canListen={canListen} partial={listener.partial} error={listener.error} onSend={(t) => { talking.current = false; send(t); }} placeholder="What do you want to try?" />
     </KeyboardAvoidingView>
   );
 }
 
-function Row({ icon, text, note }: { icon: keyof typeof Ionicons.glyphMap; text: string; note?: string }) {
+/** One term of the deal: a quiet label, then what it says. */
+function Term({ label, text, note, last }: { label: string; text: string; note?: string; last?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", gap: space.md }}>
-      <Ionicons name={icon} size={18} color={color.textMuted} style={{ marginTop: 2 }} />
-      <View style={{ flex: 1 }}>
-        <Txt variant="body">{text}</Txt>
-        {note ? (
-          <Txt variant="small" c={color.textFaint}>
-            {note}
-          </Txt>
-        ) : null}
+    <View>
+      <View style={{ flexDirection: "row", gap: space.lg, paddingVertical: space.md }}>
+        <Txt variant="small" c={color.textMuted} style={{ width: 92, paddingTop: 2 }}>
+          {label}
+        </Txt>
+        <View style={{ flex: 1 }}>
+          <Txt variant="body">{text}</Txt>
+          {note ? (
+            <Txt variant="small" c={color.textFaint}>
+              {note}
+            </Txt>
+          ) : null}
+        </View>
       </View>
+      {last ? null : <Divider />}
     </View>
   );
 }
@@ -264,39 +272,41 @@ function Commitment({
   const promise = `${proposal.anchor}, I'll ${lowerFirst(proposal.tiny)}.`;
 
   const next = [
-    { icon: "notifications-outline" as const, text: `We'll nudge you at the moment it matters: ${lowerFirst(proposal.anchor)}.` },
-    { icon: "refresh-outline" as const, text: "Miss a day and nothing resets. We'll ask what got in the way and change the plan." },
-    { icon: "heart-outline" as const, text: "Your reason stays. On a hard day, we'll say it back to you." },
+    { key: "nudge", text: `We'll nudge you at the moment it matters: ${lowerFirst(proposal.anchor)}.` },
+    { key: "miss", text: "Miss a day and nothing resets. We'll ask what got in the way and change the plan." },
+    { key: "why", text: "Your reason stays. On a hard day, we'll say it back to you." },
   ];
 
   return (
-    <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space.xl, justifyContent: "center" }} showsVerticalScrollIndicator={false}>
-      <Animated.View entering={FadeIn.duration(500)}>
-        <Txt variant="label" c={color.green}>
-          {name ? `${name.toUpperCase()}'S FIRST PROMISE` : "YOUR FIRST PROMISE"}
+    <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space.gutter, paddingVertical: space.xxl, justifyContent: "center" }} showsVerticalScrollIndicator={false}>
+      <Animated.View entering={FadeIn.duration(600)}>
+        <Txt variant="label" c={color.textMuted}>
+          {name ? `${name}'s first promise` : "Your first promise"}
         </Txt>
-        <Txt variant="display" style={{ marginTop: space.md }}>
+        <Txt variant="display" style={{ marginTop: space.md }} accessibilityRole="header">
           {promise}
         </Txt>
         {coreWhy ? (
-          <Txt variant="heading" c={color.purple} style={{ marginTop: space.lg, fontWeight: "500" }}>
+          <Txt variant="body" c={color.textMuted} style={{ marginTop: space.lg, fontFamily: font.serifItalic, fontSize: 19, lineHeight: 26 }}>
             {coreWhy}
           </Txt>
         ) : null}
       </Animated.View>
 
       {held ? (
-        <Animated.View entering={FadeInUp.duration(500)} style={{ marginTop: space.xxl, gap: space.lg }}>
-          <Txt variant="heading">Here's what happens now</Txt>
+        <Animated.View entering={FadeInUp.duration(500)} style={{ marginTop: space.section }}>
+          <Txt variant="label" c={color.textMuted} style={{ marginBottom: space.sm }}>
+            What happens now
+          </Txt>
           {next.map((n, i) => (
-            <Animated.View key={n.icon} entering={FadeInDown.delay(150 + i * 170)} style={{ flexDirection: "row", gap: space.md }}>
-              <Ionicons name={n.icon} size={20} color={color.green} style={{ marginTop: 1 }} />
-              <Txt variant="body" c={color.textMuted} style={{ flex: 1 }}>
+            <Animated.View key={n.key} entering={FadeInDown.delay(150 + i * 170)}>
+              <Txt variant="body" style={{ paddingVertical: space.md }}>
                 {n.text}
               </Txt>
+              {i < next.length - 1 ? <Divider /> : null}
             </Animated.View>
           ))}
-          <Button label="Let's begin" accent={color.green} loading={submitting} disabled={submitting} onPress={onCommit} style={{ marginTop: space.md }} />
+          <Button label="Let's begin" loading={submitting} disabled={submitting} onPress={onCommit} style={{ marginTop: space.xxl }} />
         </Animated.View>
       ) : (
         <Animated.View entering={FadeInUp.delay(500)} style={{ marginTop: space.xxxl }}>
@@ -305,12 +315,12 @@ function Commitment({
             onPressOut={release}
             accessibilityRole="button"
             accessibilityLabel="Hold to commit"
+            accessibilityHint="Press and hold for a moment to make the promise"
             onAccessibilityTap={complete}
-            style={{ height: 64, borderRadius: radius.pill, backgroundColor: color.surface, borderWidth: 1, borderColor: tint(color.green, 0.4), overflow: "hidden", justifyContent: "center", alignItems: "center" }}
+            style={{ height: 60, borderRadius: radius.md, backgroundColor: color.surface, borderWidth: 1, borderColor: color.borderStrong, overflow: "hidden", justifyContent: "center", alignItems: "center" }}
           >
-            <Animated.View style={[{ position: "absolute", left: 0, top: 0, bottom: 0 }, fillStyle]}>
-              <LinearGradient colors={[color.green, color.teal]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1 }} />
-            </Animated.View>
+            {/* Fills in Althea's colour as you hold: the one moment colour moves on this screen. */}
+            <Animated.View style={[{ position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: tint(ACCENT, 0.32) }, fillStyle]} />
             <Txt variant="bodyStrong">Hold to commit</Txt>
           </Pressable>
         </Animated.View>

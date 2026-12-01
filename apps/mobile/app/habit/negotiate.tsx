@@ -9,7 +9,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
 import { FOCUS_AREAS, habitFromProposal, type HabitProposal, type HelpStyleId, type Understanding } from "@kinextion/shared";
 
-import { AuroraBackdrop } from "../../components/ui";
 import { HabitNegotiation } from "../../components/onboarding/HabitNegotiation";
 import { useApi } from "../../hooks/useApi";
 import { useAppState } from "../../lib/store";
@@ -48,7 +47,6 @@ export default function NegotiateHabitScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
       <Stack.Screen options={{ title: "With Althea", headerStyle: { backgroundColor: color.bg }, headerShadowVisible: false, headerTintColor: color.text, headerBackTitle: "Back" }} />
-      <AuroraBackdrop accent={color.green} />
       {name === null ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={color.green} />

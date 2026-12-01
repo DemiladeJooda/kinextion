@@ -1,7 +1,7 @@
 /**
  * Onboarding's "this is a journey" moment.
  *
- * One path, theirs, drawn bright and winding: it climbs, falls back in a hard
+ * One path, theirs, drawn in ivory and winding: it climbs, falls back in a hard
  * week, flattens through a slow middle, and only then starts to feel like
  * them. Behind it, faint, other people's paths (from the habit simulator)
  * take their own routes to the same place. As the path reaches each moment,
@@ -12,11 +12,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Line, Path, Text as SvgText } from "react-native-svg";
 import { DEMO_HABITS, EXAMPLE_LIVES, localDateKey, simulateAll } from "@kinextion/shared";
 
 import { Txt } from "./ui";
-import { color, radius, space, tint } from "../theme";
+import { color, font, space, tint } from "../theme";
 
 const HEIGHT = 170;
 const PAD = 12;
@@ -94,12 +94,6 @@ export function JourneyPath() {
       >
         {width ? (
           <Svg width={width} height={HEIGHT}>
-            <Defs>
-              <LinearGradient id="journey" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor={color.purple} />
-                <Stop offset="1" stopColor={color.green} />
-              </LinearGradient>
-            </Defs>
             <Line
               x1={PAD}
               x2={width - PAD}
@@ -115,20 +109,19 @@ export function JourneyPath() {
               <Path
                 key={i}
                 d={line(pts.filter(([t]) => t <= progress))}
-                stroke={tint(color.text, 0.12)}
+                stroke={tint(color.text, 0.1)}
                 strokeWidth={1.5}
                 fill="none"
                 strokeLinecap="round"
               />
             ))}
-            <Path d={line(mine)} stroke="url(#journey)" strokeWidth={3.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={line(mine)} stroke={color.text} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             {MOMENTS.map((m) =>
               m.at <= progress ? (
                 <Circle key={m.title} cx={x(m.at)} cy={y(along(m.at))} r={4} fill={color.bg} stroke={color.text} strokeWidth={1.5} />
               ) : null
             )}
-            <Circle cx={x(head[0])} cy={y(head[1])} r={10} fill={tint(color.green, 0.18)} />
-            <Circle cx={x(head[0])} cy={y(head[1])} r={5} fill={color.green} />
+            <Circle cx={x(head[0])} cy={y(head[1])} r={5} fill={color.text} />
           </Svg>
         ) : null}
       </View>
@@ -138,22 +131,9 @@ export function JourneyPath() {
           const reached = progress >= m.at;
           return (
             <View key={m.title} style={{ flexDirection: "row", gap: space.md, opacity: reached ? 1 : 0.3 }}>
-              <View
-                style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: radius.pill,
-                  borderWidth: 1.5,
-                  borderColor: reached ? color.text : color.border,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginTop: 1,
-                }}
-              >
-                <Txt variant="mono" c={color.text}>
-                  {i + 1}
-                </Txt>
-              </View>
+              <Txt variant="body" c={color.textFaint} style={{ width: 18, fontFamily: font.serif, fontSize: 18 }}>
+                {i + 1}
+              </Txt>
               <View style={{ flex: 1, gap: 2 }}>
                 <Txt variant="bodyStrong">{m.title}</Txt>
                 <Txt variant="small" c={color.textMuted}>

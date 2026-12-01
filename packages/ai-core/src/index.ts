@@ -25,6 +25,7 @@ export {
   getSystemPrompt,
   getGreeting,
   buildSystemPrompt,
+  VOICE_BLOCK,
 } from "./personas/index";
 
 export type {
@@ -33,6 +34,15 @@ export type {
   ChatSurface,
   SystemPromptOptions,
 } from "./personas/index";
+
+// ── Working it out ────────────────────────────────────────────────────────────
+export {
+  INVESTIGATION_PROMPT,
+  INVESTIGATION_AREAS,
+  WHERE_TO_LOOK,
+  RED_FLAGS,
+} from "./investigation/index";
+export type { InvestigationArea, Factor } from "./investigation/index";
 
 // ── Context assembly ──────────────────────────────────────────────────────────
 export { buildContext, COMMUNITY_VOICE_RULE } from "./context/index";

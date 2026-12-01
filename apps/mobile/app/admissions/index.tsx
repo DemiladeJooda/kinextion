@@ -15,7 +15,6 @@ import * as Haptics from "expo-haptics";
 import type { AdmissionSeatView } from "@kinextion/shared";
 
 import {
-  AuroraBackdrop,
   Button,
   Card,
   EmptyState,
@@ -72,7 +71,6 @@ export default function AdmissionsScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <AuroraBackdrop accent={color.teal} />
 
       <ScrollView
         contentContainerStyle={{ padding: space.xl, paddingBottom: space.xxxl }}

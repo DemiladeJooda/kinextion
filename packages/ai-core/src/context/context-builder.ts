@@ -1,5 +1,6 @@
 import { formatBackground, type Persona, type UserProfile, type ChatMessage } from "@kinextion/shared";
 import { buildSystemPrompt } from "../personas/index";
+import { INVESTIGATION_PROMPT } from "../investigation/index";
 
 /**
  * 4-Tier Context System:
@@ -43,6 +44,20 @@ export interface UserContext {
     lines: string[];
     thinkingAbout?: { communityName: string; topicText: string };
   };
+  /**
+   * What connected services say about their days, already averaged and worded:
+   * sleep, steps, heart data, workouts, and the shape of their calendar (when
+   * it starts, how booked it is, where the gap is). Numbers only — see
+   * apps/api/src/lib/life-signals.ts.
+   */
+  lifeSignals?: string[];
+  /**
+   * Today's and tomorrow's calendar events, read live for this turn when the
+   * user has allowed it (preferences.calendarDetail). Never stored.
+   */
+  agenda?: string[];
+  /** Open "work it out" investigations, one line each, with what's been found. */
+  investigations?: string[];
 }
 
 /**
@@ -115,6 +130,36 @@ function assembleSystemPrompt(
     parts.push(behavioralContext);
   }
 
+  // Their day and body: what connected services measured. This is the
+  // evidence "Working it out" reads before it asks anything.
+  if (ctx.lifeSignals?.length) {
+    parts.push(
+      section(
+        "Their Day and Body",
+        ctx.lifeSignals,
+        "Measured, not guessed. Use it to be specific; don't recite it."
+      )
+    );
+  }
+  if (ctx.agenda?.length) {
+    parts.push(
+      section(
+        "Their Calendar, Today and Tomorrow",
+        ctx.agenda,
+        'They allowed you to see this. Refer to it when it helps ("before your 2pm"), never read it back as a list, and never mention who an event is with.'
+      )
+    );
+  }
+  if (ctx.investigations?.length) {
+    parts.push(
+      section(
+        "What You're Working Out Together",
+        ctx.investigations,
+        "Pick up where you left off when it's relevant. Don't restart an investigation that's already open."
+      )
+    );
+  }
+
   // Their habits — the product's core loop. After behavioural data so the
   // guide reads mood and patterns first, then what the user is building.
   if (ctx.habits && (ctx.habits.lines.length || ctx.habits.identityGoal)) {
@@ -143,12 +188,20 @@ function assembleSystemPrompt(
     );
   }
 
-  return buildSystemPrompt({
+  const prompt = buildSystemPrompt({
     guide: persona,
     surface: "app",
     userName: ctx.profile?.displayName ?? null,
     context: parts.length ? parts.join("\n\n") : null,
   });
+  // The investigation skill is app-only: it needs the context above and the
+  // investigate tool, neither of which the marketing site has.
+  return `${prompt}\n\n${INVESTIGATION_PROMPT}`;
+}
+
+/** A titled bullet list with one closing instruction. */
+function section(title: string, lines: string[], instruction: string): string {
+  return `\n## ${title}\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${instruction}`;
 }
 
 function formatProfileContext(profile: UserProfile): string {

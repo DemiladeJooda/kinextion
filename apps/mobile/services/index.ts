@@ -89,6 +89,8 @@ export interface RemoteProfile {
     doesTherapy?: boolean;
     doesJournal?: boolean;
     currentlyWorkingOut?: boolean;
+    /** Guides may read today's and tomorrow's calendar events, live. */
+    calendarDetail?: boolean;
   } | null;
   onboardingComplete: boolean;
 }
@@ -247,6 +249,48 @@ export function startAway(token: string | null, input: { reason: AwayReason; unt
 
 export function endAway(token: string | null) {
   return apiRequest<{ restarted: RestartedHabit[] }>("/api/habits/away/end", { method: "POST", token });
+}
+
+// ─── Working it out ───────────────────────────────────────────────────────────
+
+export type InvestigationAnswer = "better" | "same" | "worse";
+
+/** Something a guide is helping work out: a back that aches, 3am waking. */
+export interface RemoteInvestigation {
+  id: string;
+  concern: string;
+  area: "body" | "sleep" | "energy" | "mood";
+  status: "open" | "testing";
+  /** Who leads on it, and who a "talk it through" opens. */
+  guide: "altheo" | "kairo";
+  findings: { factor: string; verdict: "suspect" | "ruled_out" | "unclear"; evidence: string }[];
+  /** The one change being tried, if any. */
+  experiment: string | null;
+  experimentStartedOn: string | null;
+  checkBackOn: string | null;
+  /** Today is the day to ask "better, same or worse?". */
+  checkBackDue: boolean;
+  lastCheckIn: { date: string; answer: InvestigationAnswer; experiment: string | null } | null;
+}
+
+export function listInvestigations(token: string | null) {
+  return apiRequest<RemoteInvestigation[]>("/api/investigations", { token });
+}
+
+export function checkInInvestigation(token: string | null, id: string, answer: InvestigationAnswer) {
+  return apiRequest<RemoteInvestigation>(`/api/investigations/${id}/check-in`, {
+    method: "POST",
+    body: { answer },
+    token,
+  });
+}
+
+export function closeInvestigation(token: string | null, id: string, outcome: "resolved" | "closed") {
+  return apiRequest<{ closed: boolean }>(`/api/investigations/${id}/close`, {
+    method: "POST",
+    body: { outcome },
+    token,
+  });
 }
 
 export type WeekDot = "done" | "minimum" | "rest" | "none" | "future";

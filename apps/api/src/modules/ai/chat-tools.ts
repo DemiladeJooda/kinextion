@@ -45,6 +45,16 @@ import { upsertFacts } from "../../lib/memory/store.js";
 import { toStructuredSchema } from "./services/ai-service.js";
 import { habitData } from "../../lib/habit-json.js";
 import { endAway, startAway } from "../habits/away.js";
+import {
+  ACTIVE_STATUSES,
+  DEFAULT_TRIAL_DAYS,
+  MAX_OPEN,
+  areaSchema,
+  findingSchema,
+  readFindings,
+  trialDates,
+  withFinding,
+} from "../../lib/investigations.js";
 
 /** Habits a guide may create in one reply — three being built is plenty. */
 const MAX_CREATES_PER_TURN = 3;
@@ -67,12 +77,21 @@ export const undoSpecSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("drop_promise"), habitId: z.string(), forDate: z.string().date() }),
   z.object({ kind: z.literal("forget_fact"), factId: z.string() }),
   z.object({ kind: z.literal("end_away") }),
+  z.object({ kind: z.literal("drop_investigation"), investigationId: z.string() }),
 ]);
 
 export type UndoSpec = z.infer<typeof undoSpecSchema>;
 
 export interface ChatAction {
-  kind: "habit_created" | "habit_changed" | "habit_logged" | "checkin_saved" | "promise_made" | "remembered" | "away_started";
+  kind:
+    | "habit_created"
+    | "habit_changed"
+    | "habit_logged"
+    | "checkin_saved"
+    | "promise_made"
+    | "remembered"
+    | "away_started"
+    | "investigation";
   title: string;
   detail?: string;
   /** Absent when an action can't be undone from the card (a check-in, which
@@ -122,6 +141,32 @@ const awayInput = z.object({
   reason: awayReasonSchema,
   until: z.string().date().optional(),
 });
+
+const investigateInput = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("open"),
+    concern: z.string().trim().min(3).max(120),
+    area: areaSchema,
+  }),
+  z.object({
+    action: z.literal("finding"),
+    investigation_id: z.string(),
+    factor: findingSchema.shape.factor,
+    verdict: findingSchema.shape.verdict,
+    evidence: z.string().trim().max(200).optional(),
+  }),
+  z.object({
+    action: z.literal("try"),
+    investigation_id: z.string(),
+    change: z.string().trim().min(3).max(200),
+    days: z.number().int().optional(),
+  }),
+  z.object({
+    action: z.literal("close"),
+    investigation_id: z.string(),
+    outcome: z.enum(["resolved", "closed", "referred"]),
+  }),
+]);
 
 const rememberInput = z.object({
   fact: z.string().trim().min(3).max(200),
@@ -244,6 +289,29 @@ export const CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
     }
   ),
   tool(
+    "investigate",
+    "Record 'Working it out' as it happens. open: when you start looking into something that keeps coming back. finding: each factor you've judged likely, ruled out or unclear, with the evidence in a few words. try: the one change they've agreed to test; the app asks 'better, same or worse?' when the days are up. close: resolved, closed (stopped without an answer), or referred (a red flag came up; this belongs with a clinician).",
+    {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["open", "finding", "try", "close"] },
+        investigation_id: {
+          type: "string",
+          description: "For finding, try and close: an id from 'What You're Working Out Together', or the one open just returned.",
+        },
+        concern: { type: "string", description: "For open: the problem in a few plain words, e.g. 'Lower back aches after work'." },
+        area: { type: "string", enum: ["body", "sleep", "energy", "mood"], description: "For open." },
+        factor: { type: "string", description: "For finding: e.g. 'Long unbroken sitting', 'Shoes'." },
+        verdict: { type: "string", enum: ["suspect", "ruled_out", "unclear"], description: "For finding." },
+        evidence: { type: "string", description: "For finding: what points that way, in a few words. Never a quote." },
+        change: { type: "string", description: "For try: the one concrete change, anchored to their day." },
+        days: { type: "integer", description: `For try: how long before checking back, 3 to 14. Default ${DEFAULT_TRIAL_DAYS}.` },
+        outcome: { type: "string", enum: ["resolved", "closed", "referred"], description: "For close." },
+      },
+      required: ["action"],
+    }
+  ),
+  tool(
     "going_away",
     "Pause their habits while they're away (travel, illness, family, a move), so nothing counts as missed. Only when they say they're going away or can't keep their routine for a while. It starts now, not on a later date: if they're leaving in a few days, say so and suggest they tell you on the day. Work out 'until' from today's date when they say how long. They'll be asked whether each habit's cue still fits when they're back.",
     {
@@ -267,6 +335,7 @@ export const CHAT_ACTIONS_PROMPT = [
   `- Create at most ${MAX_CREATES_PER_TURN} habits at a time. If they're already building three, say so kindly and offer to shrink one instead.`,
   "- After acting, say in one short sentence what you did. The app shows a card with Undo, so don't ask them to confirm again.",
   "- If an action fails, the result says why; tell them plainly and offer what you can do instead.",
+  "- When you're working something out with them, record it with investigate as you go. Don't announce the tool; the app shows a quiet card.",
 ].join("\n");
 
 // ─── Running a tool ───────────────────────────────────────────────────────────
@@ -497,6 +566,82 @@ export async function runChatTool(name: string, raw: unknown, ctx: ToolContext):
       };
     }
 
+    case "investigate": {
+      const p = investigateInput.safeParse(raw);
+      if (!p.success) return fail(`Invalid investigation: ${p.error.issues.map((i) => i.message).join(", ")}`);
+      const i = p.data;
+
+      if (i.action === "open") {
+        const active = await prisma.investigation.count({
+          where: { userId: ctx.userId, status: { in: [...ACTIVE_STATUSES] } },
+        });
+        if (active >= MAX_OPEN) {
+          return fail(`They already have ${MAX_OPEN} open. Close or finish one before opening another.`);
+        }
+        const inv = await prisma.investigation.create({
+          data: { userId: ctx.userId, concern: i.concern, area: i.area },
+        });
+        return {
+          result: `Opened (id ${inv.id}). Record findings as you go.`,
+          action: {
+            kind: "investigation",
+            title: `Working out: ${inv.concern}`,
+            detail: "Kept with your guides. You can close it any time.",
+            undo: { kind: "drop_investigation", investigationId: inv.id },
+          },
+        };
+      }
+
+      const inv = await prisma.investigation.findUnique({ where: { id: i.investigation_id } });
+      if (!inv || inv.userId !== ctx.userId) {
+        return fail("No such investigation. Use an id from 'What You're Working Out Together'.");
+      }
+
+      if (i.action === "finding") {
+        const findings = withFinding(readFindings(inv.findings), {
+          factor: i.factor,
+          verdict: i.verdict,
+          evidence: i.evidence ?? "",
+        });
+        await prisma.investigation.update({ where: { id: inv.id }, data: { findings } });
+        // Findings are working notes, not news: no card for each one.
+        return { result: `Noted: ${i.factor}, ${i.verdict.replace("_", " ")}.` };
+      }
+
+      if (i.action === "try") {
+        if (inv.status !== "open" && inv.status !== "testing") return fail("That investigation is closed.");
+        const { startedOn, checkBackOn, days } = trialDates(today, i.days ?? DEFAULT_TRIAL_DAYS);
+        await prisma.investigation.update({
+          where: { id: inv.id },
+          data: { status: "testing", experiment: i.change, experimentStartedOn: startedOn, checkBackOn },
+        });
+        return {
+          result: `Recorded. The app will ask how it's going in ${days} days.`,
+          action: {
+            kind: "investigation",
+            title: `Trying for ${days} days: ${i.change}`,
+            detail: `For "${inv.concern}". You'll be asked how it went.`,
+          },
+        };
+      }
+
+      await prisma.investigation.update({
+        where: { id: inv.id },
+        data: { status: i.outcome, checkBackOn: null },
+      });
+      return {
+        result: `Closed as ${i.outcome}.`,
+        action:
+          i.outcome === "referred"
+            ? {
+                kind: "investigation",
+                title: "Worth seeing someone about",
+                detail: `"${inv.concern}" is one for a doctor or physio, so it's no longer being looked into here.`,
+              }
+            : undefined,
+      };
+    }
+
     default:
       return fail(`Unknown tool ${name}.`);
   }
@@ -569,6 +714,10 @@ export async function undoChatAction(
     case "end_away": {
       const r = await endAway(userId, localDateKey(new Date(), timeZone));
       return r.ok;
+    }
+    case "drop_investigation": {
+      const r = await prisma.investigation.deleteMany({ where: { id: undo.investigationId, userId } });
+      return r.count > 0;
     }
   }
 }

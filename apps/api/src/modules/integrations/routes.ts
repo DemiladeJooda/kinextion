@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { registerDeviceHealthRoutes } from "./device.js";
 import { DEVICE_HEALTH_PROVIDERS } from "@kinextion/shared";
-import { autoLogFromMetrics } from "../../lib/auto-log.js";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { prisma, type Prisma } from "@kinextion/database";
-import { decryptToken, encryptToken } from "../../lib/crypto.js";
+import { prisma } from "@kinextion/database";
+import { encryptToken } from "../../lib/crypto.js";
+import { syncProvider } from "../../lib/integration-sync.js";
 import { computePatterns } from "../../lib/patterns.js";
 import { PROVIDERS } from "./providers/index.js";
 
@@ -187,78 +187,14 @@ export async function integrationRoutes(app: FastifyInstance) {
         return reply.status(404).send({ success: false, error: "Unknown provider" });
       }
 
-      const integration = await prisma.integration.findUnique({
-        where: { userId_provider: { userId: request.userId, provider: providerId } },
-      });
-      if (!integration || !integration.accessToken) {
-        return reply.status(404).send({ success: false, error: "Not connected" });
-      }
-
-      const since = integration.lastSyncedAt ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
       try {
-        let accessToken = decryptToken(integration.accessToken);
-
-        if (integration.tokenExpiresAt && integration.tokenExpiresAt < new Date() && integration.refreshToken) {
-          const refreshed = await provider.refresh(decryptToken(integration.refreshToken));
-          accessToken = refreshed.accessToken;
-          await prisma.integration.update({
-            where: { id: integration.id },
-            data: {
-              accessToken: encryptToken(refreshed.accessToken),
-              refreshToken: refreshed.refreshToken
-                ? encryptToken(refreshed.refreshToken)
-                : integration.refreshToken,
-              tokenExpiresAt: refreshed.expiresAt,
-            },
-          });
-        }
-
-        const metrics = await provider.fetchMetrics(accessToken, since);
-
-        for (const m of metrics) {
-          await prisma.wearableMetric.upsert({
-            where: {
-              userId_provider_metricType_date: {
-                userId: request.userId,
-                provider: providerId,
-                metricType: m.metricType,
-                date: new Date(m.date),
-              },
-            },
-            create: {
-              userId: request.userId,
-              integrationId: integration.id,
-              provider: providerId,
-              metricType: m.metricType,
-              date: new Date(m.date),
-              value: m.value,
-              unit: m.unit,
-              raw: m.raw as Prisma.InputJsonValue | undefined,
-            },
-            update: {
-              value: m.value,
-              unit: m.unit,
-              raw: m.raw as Prisma.InputJsonValue | undefined,
-            },
-          });
-        }
-
-        await prisma.integration.update({
-          where: { id: integration.id },
-          data: { lastSyncedAt: new Date(), status: "connected", lastError: null },
-        });
-
-        // Habits linked to this service tick themselves, shown and undoable.
-        const autoLogged = await autoLogFromMetrics(request.userId, request.timeZone, providerId, metrics);
-
-        return { success: true, data: { synced: metrics.length, autoLogged } };
+        const result = await syncProvider(request.userId, request.timeZone, providerId);
+        return { success: true, data: result };
       } catch (err) {
         const message = err instanceof Error ? err.message : "Sync failed";
-        await prisma.integration.update({
-          where: { id: integration.id },
-          data: { status: "error", lastError: message },
-        });
+        if (message === "Not connected") {
+          return reply.status(404).send({ success: false, error: message });
+        }
         return reply.status(502).send({ success: false, error: message });
       }
     }

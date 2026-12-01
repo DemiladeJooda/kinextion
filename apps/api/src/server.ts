@@ -15,6 +15,7 @@ import { marketingRoutes } from "./modules/marketing/routes.js";
 import { chatRoutes } from "./modules/ai/routes.js";
 import { scoreRoutes } from "./modules/score/routes.js";
 import { integrationRoutes } from "./modules/integrations/routes.js";
+import { investigationRoutes } from "./modules/investigations/routes.js";
 import { therapistRoutes } from "./modules/therapist/routes.js";
 import { nearbyRoutes } from "./modules/nearby/routes.js";
 import { avatarRoutes } from "./modules/avatar/routes.js";
@@ -150,6 +151,7 @@ async function buildApp(options: BuildOptions = {}) {
   await app.register(chatRoutes, { prefix: "/api/chat" });
   await app.register(scoreRoutes, { prefix: "/api/score" });
   await app.register(integrationRoutes, { prefix: "/api/integrations" });
+  await app.register(investigationRoutes, { prefix: "/api/investigations" });
   await app.register(therapistRoutes, { prefix: "/api/therapist" });
   await app.register(nearbyRoutes, { prefix: "/api/nearby" });
   await app.register(avatarRoutes, { prefix: "/api/avatar" });
