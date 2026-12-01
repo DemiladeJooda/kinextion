@@ -52,6 +52,8 @@ So the plan starts now and the Mac speeds up step 3 onwards.
 
 ### 2. Replace Expo Go with a development build (Windows is fine)
 
+The Mac mini is here, so the quickest route is a local build: `expo-dev-client` is installed and `pnpm ios` / `pnpm ios:device` build it on the Mac. Step-by-step in `docs/mac-setup.md`. The EAS route below still works for cloud builds.
+
 1. `eas device:create` registers your iPhone.
 2. `eas build -p ios --profile development` builds in the cloud, and you install it from
    the link. It behaves like Expo Go (live reload from `pnpm dev`), but it's *your* app

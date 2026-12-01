@@ -4,3 +4,7 @@
 
 expo-env.d.ts
 # @end expo-cli
+# Native projects are generated from app.json by `expo prebuild` / `expo run:ios`.
+# Change app.json or a config plugin instead of editing these.
+/ios
+/android
