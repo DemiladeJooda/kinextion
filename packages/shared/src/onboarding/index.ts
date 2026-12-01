@@ -11,77 +11,107 @@ import { z } from "zod";
 
 export interface FocusArea {
   id: string;
+  /** Said as something to move toward, not a problem to fix. */
   label: string;
-  /** Asked straight after, because "better sleep" means ten different things. */
+  /** Asked straight after, because "sleep better" means ten different things. */
   question: string;
   specifics: readonly string[];
   category: "physical" | "mental" | "emotional" | "spiritual";
+  /** Ways to finish "I'm someone who…", offered when the words don't come. */
+  becoming: readonly string[];
 }
 
 export const FOCUS_AREAS: readonly FocusArea[] = [
   {
     id: "sleep",
-    label: "My sleep",
-    question: "When you think about your sleep, what's actually the problem?",
-    specifics: ["Falling asleep", "Waking up in the night", "Getting up in the morning", "Not getting enough hours", "Waking up tired anyway"],
+    label: "Sleep better",
+    question: "What would better sleep look like for you?",
+    specifics: ["Falling asleep more easily", "Sleeping through the night", "Waking up with energy", "Getting more hours", "Getting up without a fight"],
     category: "physical",
+    becoming: ["wakes up rested", "protects my evenings", "has energy for the people I love"],
   },
   {
     id: "moving",
-    label: "Moving my body",
-    question: "What's the hard part about moving more?",
-    specifics: ["Getting started", "Staying consistent", "Finding the time", "Knowing what to do", "Coming back after a break"],
+    label: "Move more",
+    question: "Where would you like moving to feel easier?",
+    specifics: ["Getting started", "Doing it most weeks", "Fitting it into my day", "Knowing what to do", "Getting back into it"],
     category: "physical",
+    becoming: ["moves every day, even a little", "enjoys being active", "keeps going after a missed day"],
   },
   {
     id: "strength",
-    label: "Getting stronger or fitter",
-    question: "Where are you stuck with getting stronger?",
-    specifics: ["I've plateaued", "I keep getting hurt", "I don't have a real plan", "I can't stay consistent", "Recovering between sessions"],
+    label: "Get stronger or fitter",
+    question: "What would getting fitter mean for you?",
+    specifics: ["Breaking through a plateau", "Training without getting hurt", "Having a real plan", "Showing up consistently", "Recovering well"],
     category: "physical",
+    becoming: ["trains with a plan", "is strong for whatever life asks", "shows up, even on low days"],
   },
   {
     id: "food",
-    label: "How I eat",
-    question: "What feels off about how you're eating?",
-    specifics: ["Skipping meals", "Eating late at night", "Too much takeout", "Eating when I'm stressed", "Not knowing what's right for me"],
+    label: "Eat well",
+    question: "What would eating well look like for you?",
+    specifics: ["Eating regular meals", "Eating earlier in the evening", "Cooking more often", "Eating calmly, not from stress", "Knowing what's right for me"],
     category: "physical",
+    becoming: ["looks after myself with food", "cooks for myself", "eats without guilt"],
   },
   {
     id: "stress",
-    label: "Stress",
+    label: "Feel calmer",
     question: "How does stress show up for you?",
     specifics: ["I can't switch off", "Too much on my plate", "I get short with people", "It sits in my body", "I avoid things"],
     category: "mental",
+    becoming: ["stays steady under pressure", "knows how to switch off", "makes room to breathe"],
   },
   {
     id: "focus",
-    label: "Focus and my phone",
+    label: "Focus better",
     question: "What pulls you off course most?",
     specifics: ["My phone", "Putting things off", "Too many things at once", "Running out of energy by afternoon"],
     category: "mental",
+    becoming: ["finishes what I start", "is present, not on my phone", "does the important thing first"],
   },
   {
     id: "self",
-    label: "Feeling more like myself",
-    question: "What's felt different lately?",
-    specifics: ["Low energy", "Low mood", "I've lost my routine", "I don't feel confident", "I've stopped doing things I love"],
+    label: "Feel more like myself",
+    question: "What would feeling like yourself again look like?",
+    specifics: ["More energy", "A lighter mood", "A routine I like", "Feeling confident", "Doing things I love again"],
     category: "emotional",
+    becoming: ["feels like myself again", "makes time for what I love", "is kind to myself"],
   },
   {
     id: "people",
-    label: "The people around me",
-    question: "What would you want to be different?",
-    specifics: ["Seeing friends more", "Feeling less alone", "Being more present at home", "Finding people like me"],
+    label: "Feel closer to people",
+    question: "What would you like more of?",
+    specifics: ["Time with friends", "Feeling connected", "Being present at home", "Finding people like me"],
     category: "emotional",
+    becoming: ["shows up for my people", "is present at home", "reaches out first"],
   },
 ];
 
+/** Labels used before 30 Nov 2026, so saved answers still find their area. */
+const EARLIER_LABELS: Record<string, string> = {
+  "My sleep": "sleep",
+  "Moving my body": "moving",
+  "Getting stronger or fitter": "strength",
+  "How I eat": "food",
+  Stress: "stress",
+  "Focus and my phone": "focus",
+  "Feeling more like myself": "self",
+  "The people around me": "people",
+};
+
+export function findFocusArea(label: string | undefined): FocusArea | undefined {
+  if (!label) return undefined;
+  const id = EARLIER_LABELS[label];
+  return FOCUS_AREAS.find((a) => a.label === label || a.id === id);
+}
+
+/** Asked as where they're starting from, so nobody feels behind. */
 export const ROUTINE_OPTIONS = [
-  "Yes, and it mostly works",
-  "Yes, but it keeps falling apart",
-  "I've tried, and nothing's stuck",
-  "Not really",
+  "I've got something that mostly works",
+  "I start, but it keeps slipping",
+  "I've tried things, nothing's stuck yet",
+  "This is my first real go",
 ] as const;
 
 export const OBSTACLE_OPTIONS = [
@@ -95,11 +125,12 @@ export const OBSTACLE_OPTIONS = [
   "I'm too tired",
 ] as const;
 
+/** How they want to be talked to. Ids are stored; labels can change. */
 export const HELP_STYLES = [
-  { id: "straight", label: "Give it to me straight", intensity: "intense", note: "Direct, and holds you to it" },
+  { id: "straight", label: "Be straight with me", intensity: "intense", note: "Direct, and holds me to it" },
   { id: "gentle", label: "Be gentle with me", intensity: "gentle", note: "Patient on the hard days" },
-  { id: "plan", label: "Just tell me what to do", intensity: "balanced", note: "Clear next steps, less talk" },
-  { id: "why", label: "Help me work out why", intensity: "balanced", note: "Questions before answers" },
+  { id: "plan", label: "Tell me what to do", intensity: "balanced", note: "Clear next steps, less talk" },
+  { id: "why", label: "Help me understand why", intensity: "balanced", note: "Questions before answers" },
 ] as const;
 
 export type HelpStyleId = (typeof HELP_STYLES)[number]["id"];
@@ -165,10 +196,17 @@ export const negotiateTurnSchema = whyTurnSchema.extend({
 
 export type NegotiateTurnInput = z.infer<typeof negotiateTurnSchema>;
 
+/** A starting point Althea offers, with why it fits this person. */
+export interface HabitOption extends HabitProposal {
+  because: string;
+}
+
 export interface NegotiateTurnResult {
   say: string;
   proposal: HabitProposal | null;
   agreed: boolean;
+  /** On the opening turn: two or three places to start, built from what they said. */
+  options?: HabitOption[];
 }
 
 /** A settled proposal as a habit, carrying their why. */

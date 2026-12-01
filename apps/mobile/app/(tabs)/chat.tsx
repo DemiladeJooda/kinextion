@@ -1,35 +1,101 @@
 /**
- * Guides — who to talk to, and what each is for.
+ * Guides: the room where you talk to them.
  *
- * Each guide is a short editorial block rather than a card: the name in the
- * serif, one sentence on what they do, and what to bring them. The whole block
- * opens the conversation. "Working it out" is said here plainly, because it's
- * the thing a general chatbot can't do and people won't guess it exists.
+ * Not a directory of two bots with a paragraph each. The guides are here, as
+ * presences: tap one and they step forward and say something to you about
+ * your day, built from what the app already knows (what's left, how you said
+ * you're feeling, who you said you want to be). One button starts talking.
+ * Underneath, three ways in that are about you, not generic prompts. The
+ * small print (what they see, what they're not) is folded away, because it's
+ * read once and then gets in the way.
+ *
+ * Who steps forward first: Kairo if you've said today is rough, otherwise
+ * Althea. Either is one tap away.
  */
 
+import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { GUIDES, type GuideId } from "@kinextion/ai-core";
+import { localHour } from "@kinextion/shared";
 
-import { TAB_BAR_CLEARANCE, Divider, Label, ScreenHeader, Txt } from "../../components/ui";
-import { color, guideColor as GUIDE_COLOR, space } from "../../theme";
+import { TAB_BAR_CLEARANCE, Button, Divider, Label, Row, ScreenHeader, Txt } from "../../components/ui";
+import { GuideAvatar, YouAvatar, useMe, type Me } from "../../components/Presence";
+import { askHref } from "../../components/GuideBrief";
+import { moodWord } from "../../components/MoodPicker";
+import { useAppState, type Habit } from "../../lib/store";
+import { color, guideColor, motion, space } from "../../theme";
 
-/** What each guide is for, in the user's language rather than the brand's. */
-const GUIDE_DETAIL: Record<GuideId, { blurb: string; bring: string[] }> = {
-  altheo: {
-    blurb: "Plans around your actual week, and changes the plan when the week changes.",
-    bring: ["A back, knee or shoulder that keeps bothering you", "Training and recovery", "A habit that keeps slipping"],
-  },
-  kairo: {
-    blurb: "Listens first. Helps you notice what's underneath, without rushing you.",
-    bring: ["Sleep that won't settle", "Stress, overwhelm, low weeks", "Why consistency keeps breaking"],
-  },
-};
+const ORDER: GuideId[] = ["altheo", "kairo"];
+
+interface Context {
+  me: Me;
+  next: Habit | null;
+  left: number;
+  hasHabits: boolean;
+  mood: number | null;
+  hour: number;
+}
+
+/** What each guide would say to you right now, and three ways in that fit. */
+function invitation(id: GuideId, c: Context): { line: string; ways: string[] } {
+  const name = c.me.firstName ? `${c.me.firstName}, ` : "";
+  if (id === "altheo") {
+    const line = !c.hasHabits
+      ? `${name}let's find one small thing you'd actually keep. Five minutes, out loud.`
+      : c.next
+        ? `${name}${c.left === 1 ? "one thing" : `${c.left} things`} to go today. Want to make ${c.next.name.toLowerCase()} easier to start?`
+        : `${name}today's done. Want to set tomorrow up so it's just as easy?`;
+    return {
+      line: line.charAt(0).toUpperCase() + line.slice(1),
+      ways: [
+        c.next ? `Help me make ${c.next.name.toLowerCase()} easier` : "Help me pick my next habit",
+        "Should I train or rest today?",
+        c.hour >= 17 ? "Plan tomorrow around my day" : "Fit a 20-minute session into today",
+      ],
+    };
+  }
+  const word = moodWord(c.mood);
+  const low = c.mood !== null && c.mood <= 4;
+  const line = low
+    ? `${name}you said today's ${word}. Want to talk about it? No fixing unless you want it.`
+    : c.me.identity
+      ? `${name}you said you want to be ${c.me.identity.replace(/\.$/, "")}. What's been getting in the way?`
+      : `${name}how are you, really? Not the quick answer.`;
+  return {
+    line: line.charAt(0).toUpperCase() + line.slice(1),
+    ways: [
+      low ? "Today's been hard" : "Something's weighing on me",
+      "Why do I keep losing consistency?",
+      c.hour >= 18 || c.hour < 5 ? "Help me wind down tonight" : "Help me get my head straight for today",
+    ],
+  };
+}
 
 export default function GuidesScreen() {
   const router = useRouter();
+  const me = useMe();
+  const { habits, checkIn } = useAppState();
+
+  const due = habits.filter((h) => h.due);
+  const open = due.filter((h) => h.todayState === null);
+  const mood = checkIn?.mood ?? null;
+  const context: Context = { me, next: open[0] ?? null, left: open.length, hasHabits: habits.length > 0, mood, hour: localHour() };
+
+  const [picked, setPicked] = useState<GuideId | null>(null);
+  const selected: GuideId = picked ?? (mood !== null && mood <= 4 ? "kairo" : "altheo");
+  const guide = GUIDES[selected];
+  const { line, ways } = invitation(selected, context);
+
+  const choose = (id: GuideId) => {
+    if (id === selected) return;
+    void Haptics.selectionAsync();
+    setPicked(id);
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["top"]}>
@@ -37,74 +103,143 @@ export default function GuidesScreen() {
         contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space.xxl, paddingBottom: TAB_BAR_CLEARANCE }}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader title="Guides" subtitle="Two voices. One memory of you." />
+        <ScreenHeader title="Guides" subtitle="Two guides. One memory of you." />
 
-        <View style={{ marginTop: space.lg }}>
-          {(Object.keys(GUIDE_DETAIL) as GuideId[]).map((id, i) => {
-            const g = GUIDES[id];
-            const d = GUIDE_DETAIL[id];
+        {/* ── Who's here ─────────────────────────────────────────────── */}
+        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: space.xxxl, marginTop: space.xxl }}>
+          {ORDER.map((id) => {
+            const active = id === selected;
             return (
-              <View key={id}>
-                {i > 0 ? <Divider /> : null}
-                <Pressable
-                  onPress={() => router.push(`/chat/${id}` as never)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Talk to ${g.name}. ${g.role}.`}
-                  style={({ pressed }) => [{ paddingVertical: space.xxl, gap: space.md }, pressed && { opacity: 0.6 }]}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: GUIDE_COLOR[id] }} />
-                    <Txt variant="title" style={{ flex: 1 }}>
-                      {g.name}
-                    </Txt>
-                    <Ionicons name="chevron-forward" size={18} color={color.textFaint} />
-                  </View>
-                  <Txt variant="small" c={color.textMuted}>
-                    {g.role}
-                  </Txt>
-                  <Txt variant="body">{d.blurb}</Txt>
-                  <View style={{ gap: space.xs, marginTop: space.xs }}>
-                    <Txt variant="small" c={color.textMuted}>
-                      Bring them
-                    </Txt>
-                    {d.bring.map((item) => (
-                      <Txt key={item} variant="body" c={color.textMuted}>
-                        {item}
-                      </Txt>
-                    ))}
-                  </View>
-                </Pressable>
-              </View>
+              <Pressable
+                key={id}
+                onPress={() => choose(id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`${GUIDES[id].name}, ${GUIDES[id].role}`}
+                style={{ alignItems: "center", gap: space.sm, width: 140 }}
+              >
+                <View style={{ height: 132, alignItems: "center", justifyContent: "center" }}>
+                  <GuideAvatar id={id} size={active ? 80 : 52} present={active} dim={!active} />
+                </View>
+                <Txt variant={active ? "heading" : "body"} c={active ? color.text : color.textMuted}>
+                  {GUIDES[id].name}
+                </Txt>
+                <View style={{ height: 2, width: 20, borderRadius: 1, backgroundColor: active ? guideColor[id] : "transparent" }} />
+              </Pressable>
             );
           })}
         </View>
 
-        <Divider />
-        <View style={{ marginTop: space.xxl, gap: space.xl }}>
-          <View style={{ gap: space.xs }}>
-            <Label>Working it out</Label>
-            <Txt variant="body" c={color.textMuted}>
-              Bring either guide something that keeps happening. They&apos;ll look at what they already know about your
-              days, ask a question or two, suggest one change to try for a week, and check back.
+        {/* ── What they'd say to you now ─────────────────────────────── */}
+        <Animated.View key={selected} entering={FadeIn.duration(motion.slow)} style={{ marginTop: space.xxl }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+            <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
+              {guide.role}
             </Txt>
+            <YouAvatar size={22} portrait={me.portrait} name={me.firstName} />
           </View>
-          <View style={{ gap: space.xs }}>
-            <Label>Not a substitute for care</Label>
-            <Txt variant="body" c={color.textMuted}>
-              Neither guide is a doctor or a therapist. If something sounds serious, they&apos;ll say so and point you to
-              someone who can help.
-            </Txt>
+          <Txt variant="title" style={{ marginTop: space.md }}>
+            {line}
+          </Txt>
+          <Button
+            label={`Talk to ${guide.name}`}
+            icon="mic"
+            onPress={() => router.push(`/chat/${selected}` as never)}
+            style={{ marginTop: space.xl }}
+          />
+
+          <View style={{ marginTop: space.section }}>
+            <Label>Or start with</Label>
+            <View style={{ marginTop: space.xs }}>
+              {ways.map((w, i) => (
+                <Animated.View key={w} entering={FadeInDown.delay(80 + i * 60).duration(motion.normal)}>
+                  <Way label={w} accent={guideColor[selected]} last={i === ways.length - 1} onPress={() => router.push(askHref(selected, w) as never)} />
+                </Animated.View>
+              ))}
+            </View>
           </View>
-          <View style={{ gap: space.xs }}>
-            <Label>What they see</Label>
-            <Txt variant="body" c={color.textMuted}>
-              Your habits, check-ins, connected apps and what you&apos;ve told them, as set in You. Replies are written by
-              Claude, an AI model made by Anthropic, which receives the context each reply uses. Nothing you
-              say here is shared with your community.
-            </Txt>
-          </View>
+        </Animated.View>
+
+        {/* ── The thing a chatbot can't do ───────────────────────────── */}
+        <View style={{ marginTop: space.section }}>
+          <Divider />
+          <Row
+            title="Something keeps happening?"
+            detail="Work it out together: they look at your days, ask a question or two, suggest one change for a week, and check back."
+            leading={<Ionicons name="git-compare-outline" size={20} color={color.pink} />}
+            onPress={() => router.push(askHref(selected, "Something keeps happening and I'd like to work out why.") as never)}
+          />
+          <Fold title="How your guides work">
+            <Small title="Not a substitute for care">
+              Neither guide is a doctor or a therapist. If something sounds serious, they&apos;ll say so and point you to someone who
+              can help.
+            </Small>
+            <Small title="What they see">
+              Your habits, check-ins, connected apps and what you&apos;ve told them, as set in You. Replies are written by Claude, an AI
+              model made by Anthropic, which receives the context each reply uses. Nothing you say here is shared with your
+              community.
+            </Small>
+          </Fold>
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** One way into a conversation: a line on the page in the guide's colour. */
+function Way({ label, accent, last, onPress }: { label: string; accent: string; last: boolean; onPress: () => void }) {
+  return (
+    <View>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 54 }, pressed && { opacity: 0.55 }]}
+      >
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: accent }} />
+        <Txt variant="body" style={{ flex: 1 }}>
+          {label}
+        </Txt>
+        <Ionicons name="arrow-forward" size={16} color={color.textFaint} />
+      </Pressable>
+      {last ? null : <Divider inset={6 + space.md} />}
+    </View>
+  );
+}
+
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <Pressable
+        onPress={() => {
+          void Haptics.selectionAsync();
+          setOpen((v) => !v);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={{ flexDirection: "row", alignItems: "center", minHeight: 52 }}
+      >
+        <Txt variant="body" c={color.textMuted} style={{ flex: 1 }}>
+          {title}
+        </Txt>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={color.textFaint} />
+      </Pressable>
+      {open ? (
+        <Animated.View entering={FadeIn.duration(motion.fast)} style={{ gap: space.lg, paddingBottom: space.lg }}>
+          {children}
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+function Small({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space.xs }}>
+      <Txt variant="label">{title}</Txt>
+      <Txt variant="small" c={color.textMuted}>
+        {children}
+      </Txt>
+    </View>
   );
 }

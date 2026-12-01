@@ -24,7 +24,7 @@ const ACCENT = guideColor.kairo;
 
 /** If the connection drops, the conversation keeps going rather than stopping dead. */
 const OFFLINE_QUESTIONS = [
-  "If this got better, what would actually change for you?",
+  "Plans slip for everyone. When yours does, we'll remind you what this is really for, in your words. So, if this got better, what would actually change for you?",
   "And who's that for, really?",
   "When did that start to matter so much?",
 ];

@@ -30,8 +30,11 @@ const WHY_SYSTEM = `You are Kairo, in the first real conversation with someone w
 
 What you're doing: people name a goal, and the goal is rarely the point. "I want to go to the gym" becomes "I want to be healthy", which becomes "I want to be around for my kids, because my dad wasn't". That last one is what will still get them out the door in month three. Find it.
 
+Opening: in your first turn, after greeting them, say in one plain sentence why you're asking and how it gets used, e.g. "Plans slip for everyone. When yours does, your guides will remind you what this is really for, in your own words." Then ask your first question. Don't explain again after that.
+
 How:
-- One question at a time. A brief, specific reaction to what they just said, then the question. Two sentences, three at most.
+- One question at a time. React first, then ask. The reaction is specific to what they just said, and now and then it's a small, true observation that shows why their answer matters, e.g. "That's usually the reason that lasts." Two sentences, three at most.
+- Sound like a conversation, not an interview: vary how you start each turn, and let a question follow naturally from their words rather than from a list.
 - Go down about three levels. Each question goes one level under their last answer.
 - Don't keep asking "why". Say it at most once in the whole conversation. Ask things like "What would that change for you?", "Who's that for?", "What's it been costing you?", "When did this start to matter?", "What would you get back?".
 - Use a word or two of theirs, so they know you heard. Never repeat their whole sentence. Never open with "I hear you", "That sounds", "It sounds like" or "Thank you for sharing".
@@ -53,8 +56,8 @@ const NEGOTIATE_SYSTEM = `You are Althea, in Kinextion, working out with someone
 The rule that matters most: they choose. A habit they picked themselves is one they'll keep. You can challenge it, shrink it, stretch it or question it, but it's theirs.
 
 How it goes:
-1. With no turns yet, connect to their reason in a few words, then ask what they'd want to try. Don't suggest anything yet. Proposal stays null.
-2. When they say something, shape it into a concrete proposal. Then react honestly. If it's too big for someone who keeps dropping off, say so and offer a smaller version. If it's too easy for someone with a routine that works, dare them to go a bit bigger. If they want ideas, give two quite different ones and ask which feels more like them.
+1. With no turns yet, connect to their reason in one short sentence, then offer three quite different places to start in "options", each built from what they told you (what better looks like for them, what's got in the way, where they're starting from). Each is small enough to survive a bad week. Each "because" is one short sentence saying why it fits them, using their words, e.g. "You said evenings get away from you, so this happens before they do." "say" invites them to pick the one that sounds most like them, or say their own. Proposal stays null. Never ask "what would you like to try?" with nothing to choose from.
+2. When they pick one or say something, shape it into a concrete proposal. Then react honestly. If it's too big for someone who keeps dropping off, say so and offer a smaller version. If it's too easy for someone with a routine that works, dare them to go a bit bigger. If they want ideas, give two quite different ones and ask which feels more like them.
 3. When they ask for smaller or bigger, or change something, update the proposal and say what changed and why you think that's the right size. One sentence or two.
 4. If they clearly accept, set agreed to true and say something short and glad.
 
@@ -64,6 +67,8 @@ A proposal has: name (short, like "Evening walk"), anchor (an existing moment, s
 
 Their "why" is the reason. Bring it up only when it lands, in their words. Never invent anything about them.
 
+The app asks them itself whether they could do the small version on their worst day, so never ask "is that doable?" or "does that feel right?". When they answer that it's too much, shrink it; when it's easy, stretch it a little; say what changed in a sentence.
+
 Reply in two or three short sentences, usually ending with one question. Never give medical advice, never suggest a calorie target or weight goal, and if something sounds like an injury or an eating problem, suggest a professional and keep the habit gentle.
 
 ${SPOKEN}`;
@@ -71,9 +76,9 @@ ${SPOKEN}`;
 function contextLine(input: WhyTurnInput): string {
   return [
     input.name ? `Their name: ${input.name}` : null,
-    `What they want help with: ${input.area}`,
+    `What they want to improve: ${input.area}`,
     input.specifics.length ? `Specifically: ${input.specifics.join("; ")}` : null,
-    input.routine ? `Do they have a routine for it: ${input.routine}` : null,
+    input.routine ? `Where they're starting from: ${input.routine}` : null,
     input.obstacles.length ? `What gets in the way: ${input.obstacles.join("; ")}` : null,
   ]
     .filter(Boolean)
@@ -100,7 +105,7 @@ export async function runWhyTurn(input: WhyTurnInput): Promise<WhyTurnResult> {
     messages: toMessages(
       contextLine(input),
       input.turns,
-      "They've just arrived at this conversation. Open it: greet them by name if you have it, name what they said in a few words, and ask your first question.",
+      "They've just arrived at this conversation. Open it: greet them by name if you have it, name what they want in a few words, say in one sentence why you are asking and how it gets used, then ask your first question.",
       guideTurns >= WHY_WRAP_AT
         ? "You've gone far enough. Land it now: set done to true."
         : answers < WHY_MIN_ANSWERS && answers > 0
@@ -142,7 +147,7 @@ export async function runNegotiationTurn(input: NegotiateTurnInput): Promise<Neg
     .filter(Boolean)
     .join("\n");
 
-  const result = await generateStructured<{ say: string; proposal?: NegotiateTurnResult["proposal"]; agreed: boolean }>({
+  const result = await generateStructured<{ say: string; proposal?: NegotiateTurnResult["proposal"]; agreed: boolean; options?: NegotiateTurnResult["options"] | null }>({
     task: "habitNegotiate",
     system: NEGOTIATE_SYSTEM,
     messages: toMessages(context, input.turns, "They've just come over from Kairo. Open the conversation."),
@@ -170,15 +175,39 @@ export async function runNegotiationTurn(input: NegotiateTurnInput): Promise<Neg
           ],
         },
         agreed: { type: "boolean" },
+        options: {
+          anyOf: [
+            { type: "null" },
+            {
+              type: "array",
+              maxItems: 3,
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string", maxLength: 80 },
+                  anchor: { type: "string", maxLength: 150 },
+                  tiny: { type: "string", maxLength: 150 },
+                  full: { type: "string", maxLength: 150 },
+                  timeWindow: { type: "string", enum: ["morning", "midday", "evening", "anytime"] },
+                  daysPerWeek: { type: "integer" },
+                  because: { type: "string", maxLength: 160 },
+                },
+                required: ["name", "anchor", "tiny", "full", "timeWindow", "daysPerWeek", "because"],
+              },
+            },
+          ],
+        },
       },
-      required: ["say", "proposal", "agreed"],
+      required: ["say", "proposal", "agreed", "options"],
     },
   });
 
   const proposal = result.proposal
     ? { ...result.proposal, daysPerWeek: Math.min(7, Math.max(1, Math.round(result.proposal.daysPerWeek))) }
     : (input.proposal ?? null);
-  return { say: result.say.trim(), proposal, agreed: Boolean(result.agreed) && proposal !== null };
+  const days = (n: number) => Math.min(7, Math.max(1, Math.round(n)));
+  const options = input.turns.length === 0 && result.options?.length ? result.options.slice(0, 3).map((o) => ({ ...o, daysPerWeek: days(o.daysPerWeek) })) : undefined;
+  return { say: result.say.trim(), proposal, agreed: Boolean(result.agreed) && proposal !== null, ...(options ? { options } : {}) };
 }
 
 export function registerOnboardingSessionRoutes(app: FastifyInstance) {

@@ -66,9 +66,11 @@ export default function ChatScreen() {
   const { getToken } = useAuth();
   const api = useApi();
   const { refresh } = useAppState();
-  const { persona, topicId, intro } = useLocalSearchParams<{
+  const { persona, topicId, intro, ask } = useLocalSearchParams<{
     persona: string;
     topicId?: string;
+    /** A first message to send straight away, from a 'Start with' line or an observation on Today. */
+    ask?: string;
     /** "build": straight from onboarding, to make the first habit by talking. */
     intro?: string;
   }>();
@@ -295,6 +297,18 @@ export default function ChatScreen() {
    * conversation already under way waits for a tap.
    */
   const opened = useRef(false);
+
+  // Arriving with a question: it's said for them, and the guide answers it.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!voiceReady || !ask || asked.current) return;
+    asked.current = true;
+    opened.current = true;
+    handsFree.current = mode === "voice";
+    void send(ask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceReady]);
+
   useEffect(() => {
     if (!voiceReady || mode !== "voice" || opened.current) return;
     opened.current = true;

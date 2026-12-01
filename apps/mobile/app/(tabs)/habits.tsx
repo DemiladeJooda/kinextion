@@ -28,8 +28,10 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
 
+import Svg, { Circle } from "react-native-svg";
 import { GetToKnowCard } from "../../components/GetToKnowCard";
-import { MicroRecommendation } from "../../components/MicroRecommendation";
+import { GuideBrief } from "../../components/GuideBrief";
+import { YouAvatar, useMe } from "../../components/Presence";
 import { YourNumbers } from "../../components/YourNumbers";
 import { AmountSheet } from "../../components/AmountSheet";
 import { MoodPicker, moodWord } from "../../components/MoodPicker";
@@ -74,7 +76,7 @@ import {
 } from "../../components/CoachCards";
 import { useUsageConcern } from "../../lib/usage";
 import { useAppState, type Habit } from "../../lib/store";
-import { categoryColor, color, motion, radius, space } from "../../theme";
+import { categoryColor, color, font, motion, radius, space, tint } from "../../theme";
 
 const PERIOD_LABEL: Record<"weekly" | "monthly" | "yearly", string> = {
   weekly: "This week",
@@ -88,13 +90,18 @@ function dateLine(): string {
   return new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 }
 
-/** Where the day stands, in one sentence. */
-function headline(opts: { hasHabits: boolean; dueCount: number; remaining: number }): string {
-  if (!opts.hasHabits) return "Start with one small thing.";
+/** Hello, in the right part of the day. */
+function greeting(hour: number, name: string): string {
+  const part = hour < 5 ? "Still up" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  return name ? `${part}, ${name}.` : `${part}.`;
+}
+
+/** Where the day stands, in a few words, beside the ring. */
+function dayWords(opts: { dueCount: number; remaining: number }): string {
   if (opts.dueCount === 0) return "Nothing due today.";
   if (opts.remaining <= 0) return "That's everything for today.";
   const n = opts.remaining < NUMBER_WORDS.length ? NUMBER_WORDS[opts.remaining] : String(opts.remaining);
-  return `${n} ${opts.remaining === 1 ? "thing" : "things"} left today.`;
+  return `${n} to go.`;
 }
 
 export default function TodayScreen() {
@@ -212,6 +219,17 @@ export default function TodayScreen() {
   const openHabit = (id: string) => router.push(`/habit/${id}` as never);
   const logNext = (h: Habit) => (h.measure ? setAmountFor(h) : toggleHabit(h.id));
 
+  const me = useMe();
+  // One arc per thing due today, in its part of life's colour; the check-in is Kairo's.
+  const ringSegments: Segment[] = [
+    ...due.map((h) => ({
+      key: h.id,
+      accent: categoryColor[h.category],
+      state: (h.todayState === "done" || h.todayState === "minimum" ? "done" : h.todayState === "rest" ? "rest" : "open") as Segment["state"],
+    })),
+    { key: "check-in", accent: color.purple, state: moodLogged ? "done" : "open" },
+  ];
+
   const doneCount = habitsDone.length + (moodLogged ? 1 : 0) + (workoutLogged ? 1 : 0);
   const firstLoad = loading && allHabits.length === 0 && !error;
 
@@ -295,10 +313,19 @@ export default function TodayScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.textFaint} />}
       >
         {/* ── The day ─────────────────────────────────────────────────── */}
-        <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 44 }}>
           <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
             {dateLine()}
           </Txt>
+          <Pressable
+            onPress={() => router.push("/profile" as never)}
+            accessibilityRole="button"
+            accessibilityLabel="You"
+            hitSlop={8}
+            style={({ pressed }) => [pressed && { opacity: 0.6 }]}
+          >
+            <YouAvatar size={30} portrait={me.portrait} name={me.firstName} />
+          </Pressable>
           <Pressable
             onPress={openNew}
             accessibilityRole="button"
@@ -318,9 +345,18 @@ export default function TodayScreen() {
         ) : (
           <>
             <Txt variant="display" accessibilityRole="header" style={{ marginTop: space.sm }}>
-              {headline({ hasHabits: allHabits.length > 0, dueCount: due.length, remaining })}
+              {greeting(hourNow, me.firstName)}
             </Txt>
-            {due.length > 0 ? <DayLine completed={completed} required={required} /> : null}
+            {me.identity ? (
+              <Txt variant="body" c={color.textMuted} style={{ marginTop: space.xs, fontFamily: font.serifItalic, fontSize: 18, lineHeight: 25 }}>
+                Becoming {me.identity.replace(/\.$/, "")}.
+              </Txt>
+            ) : null}
+
+            {/* ── The first useful thing: a guide, with one thing for today ── */}
+            <View style={{ marginTop: space.xxl }}>
+              <GuideBrief me={me} />
+            </View>
 
             {away ? <AwayNote away={away} onBack={() => router.push("/away" as never)} /> : null}
 
@@ -334,17 +370,34 @@ export default function TodayScreen() {
 
             {allHabits.length === 0 ? <NoHabitsYet onStart={openNew} /> : null}
 
-            {/* ── Next: the focal point ───────────────────────────────── */}
+            {/* ── Your day: the ring, and what's next ─────────────────── */}
+            {due.length > 0 ? (
+              <View style={{ marginTop: space.section, flexDirection: "row", alignItems: "center", gap: space.xl }}>
+                <DayRing segments={ringSegments} remaining={remaining} />
+                <View style={{ flex: 1, gap: space.xs }}>
+                  {next ? (
+                    <Animated.View key={next.id} entering={FadeInDown.duration(motion.normal)} style={{ gap: space.xs }}>
+                      <Txt variant="small" c={color.textMuted}>
+                        {dayWords({ dueCount: due.length, remaining })} Next up
+                      </Txt>
+                      <Txt variant="title">{next.name}</Txt>
+                      <HabitSubline habit={next} showStreaks={showStreaks} />
+                    </Animated.View>
+                  ) : (
+                    <>
+                      <Txt variant="title">{dayWords({ dueCount: due.length, remaining })}</Txt>
+                      <Txt variant="small" c={color.textMuted}>
+                        {remaining <= 0 ? "Whatever else you do today is extra." : "Just a check-in left."}
+                      </Txt>
+                    </>
+                  )}
+                </View>
+              </View>
+            ) : null}
+
             {next ? (
-              <Animated.View
-                key={next.id}
-                entering={FadeInDown.duration(motion.normal)}
-                style={{ marginTop: space.section, gap: space.sm }}
-              >
-                <Label>Next</Label>
-                <Txt variant="title">{next.name}</Txt>
-                <HabitSubline habit={next} showStreaks={showStreaks} />
-                <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.md }}>
+              <Animated.View key={`${next.id}-actions`} entering={FadeIn.duration(motion.normal)} style={{ marginTop: space.lg }}>
+                <View style={{ flexDirection: "row", gap: space.sm }}>
                   <Button
                     label={next.measure ? "Log amount" : "Done"}
                     icon={next.measure ? undefined : "checkmark"}
@@ -468,24 +521,16 @@ export default function TodayScreen() {
                   </View>
                 ) : null}
 
-                <View style={{ gap: space.md }}>
-                  <Label>Today&apos;s one thing</Label>
-                  <MicroRecommendation />
-                </View>
-
-                <View style={{ gap: space.lg }}>
-                  <Label>Your numbers</Label>
-                  <Figures
-                    bestStreak={showStreaks ? allHabits.reduce((m, h) => Math.max(m, h.bestStreak), 0) : null}
-                    periodAverage={periodScore?.average ?? null}
-                    periodLabel={periodScore ? PERIOD_LABEL[periodScore.period] : "This week"}
-                    todayScore={score}
-                  />
-                  <YourNumbers
-                    onSeeAll={() => router.push("/metrics" as never)}
-                    onConnect={() => router.push("/profile" as never)}
-                  />
-                </View>
+                <YourNumbers
+                  onSeeAll={() => router.push("/metrics" as never)}
+                  onConnect={() => router.push("/profile" as never)}
+                  onAsk={(href) => router.push(href as never)}
+                  score={
+                    periodScore?.average != null
+                      ? { average: periodScore.average, label: PERIOD_LABEL[periodScore.period].toLowerCase(), today: score }
+                      : null
+                  }
+                />
 
                 <View style={{ flexDirection: "row", gap: space.xl }}>
                   {!away ? <TextLink label="Going away?" muted onPress={() => router.push("/away" as never)} /> : null}
@@ -533,20 +578,61 @@ export default function TodayScreen() {
 
 // ─── The day ──────────────────────────────────────────────────────────────────
 
-/** A hairline that fills as the day does. No percentage: it's a feeling, not a score. */
-function DayLine({ completed, required }: { completed: number; required: number }) {
-  const pct = required ? Math.min(1, completed / required) : 0;
+interface Segment {
+  key: string;
+  accent: string;
+  state: "done" | "open" | "rest";
+}
+
+const RING = 92;
+const RING_STROKE = 7;
+const RING_R = (RING - RING_STROKE) / 2;
+const RING_C = 2 * Math.PI * RING_R;
+
+/**
+ * The day as a ring: one arc for each thing due, coloured by its part of
+ * life. Done arcs are solid, open ones a faint version of their colour, rest
+ * days barely there. You can read the shape of the day from across a room,
+ * and the colour says what it's made of. The number in the middle is what's
+ * left, never a percentage.
+ */
+function DayRing({ segments, remaining }: { segments: Segment[]; remaining: number }) {
+  const n = Math.max(1, segments.length);
+  // Round caps reach half a stroke past each end, so the gap allows for both.
+  const gap = n > 1 ? RING_STROKE + 5 : 0;
+  const arc = RING_C / n - gap;
+  const done = segments.filter((s) => s.state === "done").length;
+  const allDone = remaining <= 0;
   return (
     <View
-      style={{ marginTop: space.lg, height: 2, backgroundColor: color.border, borderRadius: 1, overflow: "hidden" }}
+      style={{ width: RING, height: RING, alignItems: "center", justifyContent: "center" }}
+      accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`${completed} of ${required} done`}
-      accessibilityValue={{ min: 0, max: required, now: completed }}
+      accessibilityLabel={`${done} of ${segments.length} done today`}
     >
-      <Animated.View
-        layout={LinearTransition.springify().damping(26)}
-        style={{ width: `${Math.round(pct * 100)}%`, height: "100%", backgroundColor: pct >= 1 ? color.green : color.ink }}
-      />
+      <Svg width={RING} height={RING} style={{ position: "absolute" }}>
+        {segments.map((seg, i) => (
+          <Circle
+            key={seg.key}
+            cx={RING / 2}
+            cy={RING / 2}
+            r={RING_R}
+            fill="none"
+            stroke={seg.state === "done" ? seg.accent : tint(seg.accent, seg.state === "rest" ? 0.12 : 0.26)}
+            strokeWidth={RING_STROKE}
+            strokeLinecap={n > 1 ? "round" : "butt"}
+            strokeDasharray={`${Math.max(1, arc)} ${RING_C}`}
+            transform={`rotate(${-90 + (i * 360) / n + (gap / RING_C) * 180} ${RING / 2} ${RING / 2})`}
+          />
+        ))}
+      </Svg>
+      {allDone ? (
+        <Ionicons name="checkmark" size={30} color={color.green} />
+      ) : (
+        <Txt variant="figure" style={{ fontSize: 34, lineHeight: 38 }}>
+          {remaining}
+        </Txt>
+      )}
     </View>
   );
 }
@@ -1025,53 +1111,6 @@ function useReminderAsk(reminderHabits: ReminderHabit[]) {
   };
 
   return { show: show && worthIt, enable, dismiss: () => setShow(false) };
-}
-
-// ─── Numbers ──────────────────────────────────────────────────────────────────
-
-/** Three figures set in type, no tiles. An em dash where there's no data yet. */
-function Figures({
-  bestStreak,
-  periodAverage,
-  periodLabel,
-  todayScore,
-}: {
-  bestStreak: number | null;
-  periodAverage: number | null;
-  periodLabel: string;
-  todayScore: number | null;
-}) {
-  const figures = [
-    ...(bestStreak === null
-      ? []
-      : [{ label: "Best run", value: bestStreak > 0 ? `${bestStreak}` : "—", unit: bestStreak > 0 ? "days" : "" }]),
-    { label: periodLabel, value: periodAverage === null ? "—" : String(periodAverage), unit: "" },
-    { label: "Today", value: todayScore === null ? "—" : String(todayScore), unit: "" },
-  ];
-  return (
-    <View style={{ flexDirection: "row" }}>
-      {figures.map((f) => (
-        <View
-          key={f.label}
-          style={{ flex: 1 }}
-          accessible
-          accessibilityLabel={`${f.label}: ${f.value === "—" ? "no data yet" : `${f.value} ${f.unit}`}`}
-        >
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
-            <Txt variant="figure">{f.value}</Txt>
-            {f.unit ? (
-              <Txt variant="small" c={color.textMuted}>
-                {f.unit}
-              </Txt>
-            ) : null}
-          </View>
-          <Txt variant="small" c={color.textMuted}>
-            {f.label}
-          </Txt>
-        </View>
-      ))}
-    </View>
-  );
 }
 
 // ─── Empty ────────────────────────────────────────────────────────────────────

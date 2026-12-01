@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { FOCUS_AREAS, habitFromProposal, type HabitProposal, type HelpStyleId, type Understanding } from "@kinextion/shared";
+import { findFocusArea, habitFromProposal, type HabitProposal, type HelpStyleId, type Understanding } from "@kinextion/shared";
 
 import { HabitNegotiation } from "../../components/onboarding/HabitNegotiation";
 import { useApi } from "../../hooks/useApi";
@@ -37,7 +37,7 @@ export default function NegotiateHabitScreen() {
   const commit = async (proposal: HabitProposal) => {
     setSaving(true);
     try {
-      await addHabits([habitFromProposal(proposal, known.coreWhy, FOCUS_AREAS.find((a) => a.label === known.area)?.category ?? "physical")]);
+      await addHabits([habitFromProposal(proposal, known.coreWhy, findFocusArea(known.area)?.category ?? "physical")]);
     } finally {
       setSaving(false);
       router.back();

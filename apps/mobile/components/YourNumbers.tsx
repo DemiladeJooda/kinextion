@@ -1,22 +1,22 @@
 /**
- * "Your numbers": the past seven days of body data at a glance, and what's
- * worth noticing about it.
+ * "What we're noticing": what your numbers mean, said in sentences, with a
+ * guide to ask about each one.
  *
- * Every connected source feeds the same tiles (Oura, WHOOP, Strava, Apple
+ * Every connected source feeds the same readings (Oura, WHOOP, Strava, Apple
  * Health, Health Connect), plus what the user logs themselves: workouts and
- * mood. Each tile shows the week's figure, the change on the week before
- * (only when both weeks have enough readings), and the seven days as bars,
- * with missing days left visibly empty rather than drawn as zero.
- *
- * Below the tiles, plain-language insights: week-on-week changes worked out
- * here (`weekInsights`) and the server's longer-range patterns. Metrics
- * nobody has sent yet are listed once, as what connecting would add, rather
- * than as a wall of empty tiles.
+ * mood. On Today they're not a wall of tiles. A dashboard of figures asks you
+ * to do the interpreting, which is the job people hoped the app would do.
+ * So Today leads with observations (week-on-week changes worked out here by
+ * weekInsights, and the server's longer-range patterns), each one tap from
+ * asking the guide it belongs to what to do about it. Up to three figures sit
+ * underneath as evidence. The full set lives behind "All your data".
  */
 
+
 import { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { GUIDES, type GuideId } from "@kinextion/ai-core";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
   METRIC_META,
@@ -30,25 +30,13 @@ import {
   type WeekStat,
 } from "@kinextion/shared";
 
-import { Card, Txt } from "./ui";
+import { Label, Row, TextLink, Txt } from "./ui";
+import { askHref } from "./GuideBrief";
 import { useApi } from "../hooks/useApi";
 import { sampleHealth, showsSampleHealth } from "../lib/sample-health";
-import { color, radius, space, tint } from "../theme";
+import { color, guideColor, space } from "../theme";
 
 type Icon = keyof typeof Ionicons.glyphMap;
-
-interface Tile {
-  key: string;
-  label: string;
-  icon: Icon;
-  accent: string;
-  /** The stat behind the tile, and its partner for blood pressure. */
-  stat: WeekStat;
-  pair?: WeekStat;
-  value: string;
-  /** What the figure is: "a day", "a night", "this week". */
-  per: string;
-}
 
 const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
 
@@ -91,26 +79,49 @@ const WANTED: { keys: string[]; label: string }[] = [
   { keys: ["steps"], label: "Steps" },
 ];
 
-const INSIGHT_ICON: Record<string, { icon: Icon; accent: string }> = {
-  sleep_duration: { icon: "moon", accent: color.blue },
-  steps: { icon: "footsteps", accent: color.green },
-  resting_heart_rate: { icon: "heart", accent: color.red },
-  hrv: { icon: "analytics", accent: color.purple },
-  blood_pressure_systolic: { icon: "pulse", accent: color.pink },
-  weight: { icon: "body", accent: color.textMuted },
-  mood: { icon: "happy", accent: color.pink },
-  workout: { icon: "barbell", accent: color.amber },
+const INSIGHT_ACCENT: Record<string, string> = {
+  sleep_duration: color.blue,
+  steps: color.green,
+  resting_heart_rate: color.red,
+  hrv: color.purple,
+  blood_pressure_systolic: color.pink,
+  weight: color.textMuted,
+  mood: color.purple,
+  workout: color.amber,
 };
 
 interface Loaded {
   stats: Record<string, WeekStat>;
   workouts: { days: number[]; count: number; previousCount: number; minutes: number };
-  insights: { key: string; text: string; icon: Icon; accent: string }[];
+  insights: { key: string; text: string; metric: string; accent: string }[];
   /** Showing sample numbers because nothing is connected yet (development only). */
   sample: boolean;
 }
 
-export function YourNumbers({ onSeeAll, onConnect }: { onSeeAll: () => void; onConnect: () => void }) {
+/** Whose question each reading is. Body things go to Althea; sleep and mood to Kairo. */
+const GUIDE_FOR: Record<string, GuideId> = {
+  sleep_duration: "kairo",
+  sleep_score: "kairo",
+  mood: "kairo",
+  pattern: "kairo",
+};
+
+/** The figures worth showing as evidence, in order. */
+const GLANCE = ["sleep_duration", "steps", "resting_heart_rate", "hrv", "mood", "readiness", "recovery"];
+
+export function YourNumbers({
+  onSeeAll,
+  onConnect,
+  onAsk,
+  score,
+}: {
+  onSeeAll: () => void;
+  onConnect: () => void;
+  /** Opens a guide with a question about one observation. */
+  onAsk: (href: string) => void;
+  /** The period's score, said as a sentence rather than a tile. */
+  score: { average: number; label: string; today: number | null } | null;
+}) {
   const api = useApi();
   const [data, setData] = useState<Loaded | null>(null);
 
@@ -148,12 +159,12 @@ export function YourNumbers({ onSeeAll, onConnect }: { onSeeAll: () => void; onC
         const key = m.date.slice(0, 10);
         if (!perDay.has(key)) perDay.set(key, 1);
       }
-      const count = (offsets: number[]) => offsets.reduce((s, o) => s + (perDay.get(addDays(todayKey, o)) ?? 0), 0);
+      const count = (offsets: number[]) => offsets.reduce((sum, o) => sum + (perDay.get(addDays(todayKey, o)) ?? 0), 0);
       const thisWeek = Array.from({ length: 7 }, (_, i) => i - 6);
       const minutes =
         logged
           .filter((w) => localDateKey(new Date(w.createdAt)) >= addDays(todayKey, -6))
-          .reduce((s, w) => s + (w.duration ?? 0), 0) || (stats.workout?.value ?? 0) * (stats.workout?.readings ?? 0);
+          .reduce((sum, w) => sum + (w.duration ?? 0), 0) || (stats.workout?.value ?? 0) * (stats.workout?.readings ?? 0);
       const workouts = {
         days: thisWeek.map((o) => perDay.get(addDays(todayKey, o)) ?? 0),
         count: count(thisWeek),
@@ -164,129 +175,105 @@ export function YourNumbers({ onSeeAll, onConnect }: { onSeeAll: () => void; onC
       const local = weekInsights(stats, workouts, todayKey).map((i) => ({
         key: i.text,
         text: i.text,
-        ...(INSIGHT_ICON[i.metricType] ?? { icon: "sparkles" as Icon, accent: color.teal }),
+        metric: i.metricType,
+        accent: INSIGHT_ACCENT[i.metricType] ?? color.teal,
       }));
-      const longer = patterns.map((p) => ({ key: p.summary, text: p.summary, icon: "git-compare" as Icon, accent: color.pink }));
-      setData({ stats, workouts, insights: [...local.slice(0, 4), ...longer.slice(0, 2)], sample });
+      const longer = patterns.map((p) => ({ key: p.summary, text: p.summary, metric: "pattern", accent: color.pink }));
+      setData({ stats, workouts, insights: [...local.slice(0, 2), ...longer.slice(0, 1)], sample });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!data) return null;
 
-  const tiles: Tile[] = TILES.flatMap((t) => {
-    const stat = data.stats[t.key];
-    const pair = t.pairWith ? data.stats[t.pairWith] : undefined;
-    if (!stat || stat.value === null || (t.pairWith && pair?.value == null)) return [];
-    return [{ ...t, stat, pair, value: t.format(stat.value, pair?.value ?? undefined) }];
-  });
+  const glance = GLANCE.flatMap((key) => {
+    const t = TILES.find((x) => x.key === key);
+    const stat = data.stats[key];
+    if (!t || !stat || stat.value === null) return [];
+    return [{ key, label: t.label, accent: t.accent, value: t.format(stat.value), change: statChange(key, stat) }];
+  }).slice(0, 3);
   const missing = WANTED.filter((w) => !w.keys.some((k) => data.stats[k]?.value != null));
-  const { workouts } = data;
-  const hasWorkouts = workouts.count > 0 || workouts.previousCount > 0;
+  const nothingYet = glance.length === 0 && data.insights.length === 0 && data.workouts.count === 0;
 
   return (
-    <Animated.View entering={FadeInDown.duration(400)} style={{ gap: space.md }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <Txt variant="small" c={color.textFaint}>
-            Past 7 days
+    <Animated.View entering={FadeInDown.duration(400)} style={{ gap: space.lg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+        <Label>What we&apos;re noticing</Label>
+        {data.sample ? (
+          <Txt variant="small" c={color.amber}>
+            Sample data
           </Txt>
-          {data.sample ? (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: tint(color.amber, 0.16) }}>
-              <Txt variant="small" c={color.amber} style={{ fontSize: 11, fontWeight: "700" }}>
-                Sample data
-              </Txt>
-            </View>
-          ) : null}
-        </View>
-        <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="button">
-          <Txt variant="small" c={color.blue} style={{ fontWeight: "700" }}>
-            All your data →
-          </Txt>
-        </Pressable>
+        ) : null}
+        <View style={{ flex: 1 }} />
+        {!nothingYet ? <TextLink label="All your data" muted onPress={onSeeAll} /> : null}
       </View>
 
-      {tiles.length > 0 || hasWorkouts ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
-          {hasWorkouts ? (
-            <TileCard
-              label="Workouts"
-              icon="barbell"
-              accent={color.amber}
-              value={String(workouts.count)}
-              per={workouts.minutes > 0 ? `this week · ${formatMinutes(workouts.minutes)}` : "this week"}
-              change={changeText(workouts.count, workouts.previousCount, true, (d) => `${Math.abs(d)} ${d > 0 ? "more" : "fewer"} than last week`)}
-              bars={workouts.days}
-            />
-          ) : null}
-          {tiles.map((t) => (
-            <TileCard
-              key={t.key}
-              label={t.label}
-              icon={t.icon}
-              accent={t.accent}
-              value={t.value}
-              per={t.per}
-              change={statChange(t.key, t.stat)}
-              bars={t.stat.days}
-            />
-          ))}
+      {score ? (
+        <Txt variant="body" c={color.textMuted}>
+          You&apos;re at{" "}
+          <Txt variant="bodyStrong" c={color.text}>
+            {score.average}
+          </Txt>{" "}
+          out of 100 {score.label}
+          {score.today !== null ? `, and ${score.today} today` : ""}. It moves with your habits, check-ins, sleep and movement.
+        </Txt>
+      ) : null}
+
+      {data.insights.map((i, n) => {
+        const guide = GUIDE_FOR[i.metric] ?? "altheo";
+        return (
+          <Animated.View key={i.key} entering={FadeInDown.delay(80 * n).duration(400)} style={{ flexDirection: "row", gap: space.lg }}>
+            <View style={{ width: 3, borderRadius: 2, backgroundColor: i.accent }} />
+            <View style={{ flex: 1, gap: space.sm }}>
+              <Txt variant="body">{i.text}</Txt>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: guideColor[guide] }} />
+                <TextLink
+                  label={`Ask ${GUIDES[guide].name} what to do with this`}
+                  muted
+                  onPress={() => onAsk(askHref(guide, `I saw this on my Today screen: "${i.text}" What does that mean for me, and is there one thing I should change?`))}
+                />
+              </View>
+            </View>
+          </Animated.View>
+        );
+      })}
+
+      {glance.length > 0 ? (
+        <View style={{ flexDirection: "row", gap: space.lg, marginTop: space.xs }}>
+          {glance.map((g) => {
+            const changeColor = !g.change || g.change.good === null ? color.textFaint : g.change.good ? color.green : color.amber;
+            return (
+              <View key={g.key} style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${g.label}: ${g.value}${g.change ? `, ${g.change.text}` : ""}`}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: g.accent }} />
+                  <Txt variant="small" c={color.textMuted} numberOfLines={1}>
+                    {g.label}
+                  </Txt>
+                </View>
+                <Txt variant="heading">{g.value}</Txt>
+                <Txt variant="small" c={changeColor} numberOfLines={1}>
+                  {g.change ? (g.change.text === "steady" ? "Steady" : `${g.change.up ? "Up" : "Down"} ${g.change.text}`) : "This week"}
+                </Txt>
+              </View>
+            );
+          })}
         </View>
       ) : null}
 
       {data.sample || missing.length > 0 ? (
-        <Pressable onPress={onConnect} accessibilityRole="button">
-          <Card style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-            <Ionicons name="link" size={18} color={color.teal} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Txt variant="bodyStrong">
-                {data.sample
-                  ? "These are sample numbers"
-                  : tiles.length === 0 && !hasWorkouts
-                    ? "Bring your numbers in"
-                    : `Add ${listOf(missing.map((m) => m.label.toLowerCase()))}`}
-              </Txt>
-              <Txt variant="small" c={color.textMuted}>
-                {data.sample
-                  ? "Connect Apple Health, Oura, WHOOP or another source in Profile and your own replace them."
-                  : "Connect Apple Health, Health Connect, Oura or WHOOP in Profile, and they show up here."}
-              </Txt>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={color.textFaint} />
-          </Card>
-        </Pressable>
+        <Row
+          title={data.sample ? "These are sample numbers" : nothingYet ? "Bring your numbers in" : `Add ${listOf(missing.map((m) => m.label.toLowerCase()))}`}
+          detail={data.sample ? "Connect a source in You and yours replace them" : "Apple Health, Health Connect, Oura or WHOOP, in You"}
+          onPress={onConnect}
+          divider={false}
+        />
       ) : null}
 
       {data.insights.length > 0 ? (
-        <View style={{ gap: space.md, marginTop: space.sm }}>
-          <Txt variant="bodyStrong">What we&apos;re noticing</Txt>
-          <Card>
-            <View style={{ gap: space.lg }}>
-              {data.insights.map((i) => (
-                <View key={i.key} style={{ flexDirection: "row", gap: space.md }}>
-                  <View
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: radius.pill,
-                      backgroundColor: tint(i.accent, 0.14),
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Ionicons name={i.icon} size={14} color={i.accent} />
-                  </View>
-                  <Txt variant="small" c={color.text} style={{ flex: 1, marginTop: 4 }}>
-                    {i.text}
-                  </Txt>
-                </View>
-              ))}
-            </View>
-          </Card>
-          <Txt variant="small" c={color.textFaint}>
-            Patterns in your own data, not medical advice.
-          </Txt>
-        </View>
+        <Txt variant="small" c={color.textFaint}>
+          Patterns in your own data, not medical advice.
+        </Txt>
       ) : null}
     </Animated.View>
   );
@@ -319,62 +306,4 @@ function statChange(key: string, s: WeekStat): Change | null {
   const pct = s.previous ? ((s.value - s.previous) / s.previous) * 100 : 0;
   if (Math.abs(pct) < 2) return { text: "steady", good: null, up: false };
   return changeText(s.value, s.previous, better, () => `${Math.round(Math.abs(pct))}% vs last week`);
-}
-
-function TileCard({
-  label,
-  icon,
-  accent,
-  value,
-  per,
-  change,
-  bars,
-}: {
-  label: string;
-  icon: Icon;
-  accent: string;
-  value: string;
-  per: string;
-  change: Change | null;
-  bars: (number | null)[];
-}) {
-  const max = Math.max(...bars.map((b) => b ?? 0), 0);
-  const changeColor = !change || change.good === null ? color.textMuted : change.good ? color.green : color.amber;
-  return (
-    <Card style={{ flexBasis: "46%", flexGrow: 1, gap: space.sm, padding: space.lg }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Ionicons name={icon} size={14} color={accent} />
-        <Txt variant="small" c={color.textMuted} style={{ fontSize: 12 }} numberOfLines={1}>
-          {label}
-        </Txt>
-      </View>
-      <View>
-        <Txt variant="heading">{value}</Txt>
-        <Txt variant="small" c={color.textFaint} style={{ fontSize: 12 }}>
-          {per}
-        </Txt>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, height: 28 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {bars.map((b, i) => (
-          <View
-            key={i}
-            style={{
-              flex: 1,
-              height: b === null || max === 0 ? 3 : Math.max(4, (b / max) * 28),
-              borderRadius: 2,
-              backgroundColor: b === null ? color.border : i === bars.length - 1 ? accent : tint(accent, 0.45),
-            }}
-          />
-        ))}
-      </View>
-      {change ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          {change.text !== "steady" ? <Ionicons name={change.up ? "arrow-up" : "arrow-down"} size={11} color={changeColor} /> : null}
-          <Txt variant="small" c={changeColor} style={{ fontSize: 12 }} numberOfLines={1}>
-            {change.text}
-          </Txt>
-        </View>
-      ) : null}
-    </Card>
-  );
 }

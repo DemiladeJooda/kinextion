@@ -1421,8 +1421,8 @@ export const demoApi: Api = {
     const said = turns.filter((t) => t.role === "you");
     const last = said[said.length - 1]?.text ?? "";
     const script = [
-      `Good to sit down with you${name ? `, ${name}` : ""}. If this got better, what would actually change for you?`,
-      "Okay. And who's that for, really?",
+      `Good to sit down with you${name ? `, ${name}` : ""}. Plans slip for everyone, and when yours does, we'll remind you what this is really for, in your words. So, if this got better, what would actually change for you?`,
+      "That kind of answer usually lasts longer than the goal itself. Who's that for, really?",
       "That's not a small thing. When did it start to matter this much?",
     ];
     if (said.length >= 3) {
@@ -1433,9 +1433,17 @@ export const demoApi: Api = {
   negotiateTurn: async ({ turns, proposal }) => {
     await wait(500);
     const said = turns.filter((t) => t.role === "you");
-    if (!said.length) return { say: "Okay. With that in mind, what do you want to try?", proposal: null, agreed: false };
-    const next = proposal ?? { name: "Evening walk", anchor: "After I finish dinner", tiny: "Walk to the end of the street", full: "A twenty-minute walk", timeWindow: "evening" as const, daysPerWeek: 3 };
-    return { say: "Three days to start. Enough to matter, and small enough to survive a bad week. Does that feel right?", proposal: next, agreed: false };
+    const options = [
+      { name: "Evening walk", anchor: "After I finish dinner", tiny: "Walk to the end of the street", full: "A twenty-minute walk", timeWindow: "evening" as const, daysPerWeek: 3, because: "It hangs off something you already do every day." },
+      { name: "Screens down", anchor: "When I get into bed", tiny: "Put my phone on the other side of the room", full: "No screens for the last half hour", timeWindow: "evening" as const, daysPerWeek: 5, because: "Small, and it works on the nights that get away from you." },
+      { name: "Morning light", anchor: "After my first coffee", tiny: "Two minutes outside", full: "Ten minutes outside, no phone", timeWindow: "morning" as const, daysPerWeek: 4, because: "Done before the day has a chance to get busy." },
+    ];
+    if (!said.length) return { say: "With that in mind, here are three places I'd start. Pick the one that sounds most like you, or tell me your own.", proposal: null, agreed: false, options };
+    const last = said[said.length - 1].text.toLowerCase();
+    const base = proposal ?? options.find((o) => last.includes(o.name.toLowerCase())) ?? options[0];
+    const { because: _because, ...picked } = base as (typeof options)[number];
+    const next = { ...picked, daysPerWeek: last.includes("smaller") ? Math.max(1, picked.daysPerWeek - 1) : last.includes("more") ? Math.min(7, picked.daysPerWeek + 1) : picked.daysPerWeek };
+    return { say: `${next.daysPerWeek} days to start. Enough to matter, and small enough to survive a bad week.`, proposal: next, agreed: false };
   },
   readOnboarding: async ({ identity, goals }) => ({
     identity: identity ?? null,
