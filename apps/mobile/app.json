@@ -15,7 +15,8 @@
     },
     "updates": {
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/4c2b1414-7c65-4998-9c8f-9992c06047d9"
     },
     "ios": {
       "supportsTablet": true,
@@ -54,7 +55,7 @@
         {
           "cameraPermission": "Kinextion uses the camera to analyse your form, call plays, and read your training space.",
           "recordAudioAndroid": true,
-          "microphonePermission": "Kinextion uses the microphone to record your response to your community's weekly question."
+          "microphonePermission": "Kinextion uses the microphone so you can talk to your guides, record your response to your community's weekly question, and record workout videos for form analysis."
         }
       ],
       [
@@ -78,7 +79,7 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Kinextion uses the microphone so you can talk to your guides.",
+          "microphonePermission": "Kinextion uses the microphone so you can talk to your guides, record your response to your community's weekly question, and record workout videos for form analysis.",
           "speechRecognitionPermission": "Kinextion turns what you say to your guides into text so they can answer you."
         }
       ],
@@ -91,8 +92,9 @@
     },
     "extra": {
       "eas": {
-        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+        "projectId": "4c2b1414-7c65-4998-9c8f-9992c06047d9"
       }
-    }
+    },
+    "owner": "demilade.jooda"
   }
 }
