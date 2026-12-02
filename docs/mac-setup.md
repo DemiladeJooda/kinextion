@@ -39,11 +39,10 @@ harmless, and they get removed once everything's been checked in the development
 
 ## 2. Get the code and secrets onto the Mac
 
-1. Push the branch from Windows first (`git push`). The Mac clones from GitHub:
+1. Push from Windows first (`git push`). The Mac clones `main` from GitHub:
    ```sh
    git clone https://github.com/DemiladeJooda/kinextion.git
    cd kinextion
-   git checkout upgrade/expo-sdk-58
    pnpm install
    ```
 2. Copy the two env files across. They're not in git, and they shouldn't go through
