@@ -88,6 +88,32 @@ The Mac mini is here, so the quickest route is a local build: `expo-dev-client` 
    Start here with Zoe and a few testers.
 3. **External testing** needs a short beta review. Use it for the first cohort.
 
+### 5a. Over-the-air updates (EAS Update)
+
+`expo-updates` is installed so testers get JavaScript and styling changes without a new
+build or a review. It's switched off until the one-time setup is done:
+
+1. `eas init` (fills `projectId`, step 1 above), then `eas update:configure` in
+   `apps/mobile`. That adds `updates.url` to `app.json`.
+2. Rebuild once (`eas build -p ios --profile production`, submit to TestFlight). Builds
+   made before this step can't receive updates.
+
+Day to day, from `apps/mobile`:
+
+- `pnpm update:production`: sends the current code to TestFlight builds (the
+  `production` channel). `pnpm update:preview` does the same for `preview` builds.
+- The app checks on launch, downloads in the background, and switches on the next launch.
+
+When an update isn't enough: `runtimeVersion` uses the `fingerprint` policy, so a build
+only accepts updates made from the same native code. After adding a native package or
+changing `app.json` or a plugin, make a new build. An update sent anyway just won't
+reach the old builds, so nothing breaks.
+
+Env: `eas update` bundles on this machine and ignores the `env` blocks in `eas.json`,
+so the update scripts set `EXPO_PUBLIC_DATA_API_URL` themselves. Other `EXPO_PUBLIC_*`
+values come from `apps/mobile/.env`. Check the Clerk key there is the right one for the
+channel before sending a production update.
+
 ### 6. App Store submission
 
 - **Screenshots**: iPhone 6.9" is the required size. Use real screens with honest data:

@@ -14,6 +14,8 @@
     "build:ios:sim": "eas build --platform ios --profile development-simulator",
     "android": "expo run:android",
     "build": "eas build",
+    "update:preview": "EXPO_PUBLIC_DATA_API_URL=https://api-staging.kinextion.com eas update --channel preview",
+    "update:production": "EXPO_PUBLIC_DATA_API_URL=https://api.kinextion.com eas update --channel production",
     "lint": "expo lint",
     "clean": "rm -rf .expo ios android"
   },
@@ -51,6 +53,7 @@
     "expo-speech-recognition": "^58.0.0",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
+    "expo-updates": "~58.0.23",
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
