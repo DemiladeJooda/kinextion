@@ -14,7 +14,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Kinextion",
+  title: "Terms of Service · Kinextion",
   description: "The agreement for using Kinextion, in plain language.",
 };
 
@@ -104,7 +104,7 @@ export default function TermsPage() {
 
       <Section title="Connected services">
         <p>
-          Connecting Strava, Whoop, Oura, Google Calendar or Outlook is your choice and stays under
+          Connecting Apple Health, Health Connect, Google Calendar or Outlook is your choice and stays under
           your control. Those services have their own terms and privacy policies, and we&apos;re not
           responsible for how they behave. We read what you authorised and nothing else, and you can
           disconnect at any time.

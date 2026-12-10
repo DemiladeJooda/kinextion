@@ -5,6 +5,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@kinextion/database";
 import { encryptToken } from "../../lib/crypto.js";
 import { syncProvider } from "../../lib/integration-sync.js";
+import { isHeld } from "../../lib/ai-data.js";
 import { computePatterns } from "../../lib/patterns.js";
 import { PROVIDERS } from "./providers/index.js";
 
@@ -79,7 +80,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     });
 
     const available = {
-      ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, provider]) => [id, provider.isConfigured()])),
+      ...Object.fromEntries(Object.entries(PROVIDERS).map(([id, provider]) => [id, provider.isConfigured() && !isHeld(id)])),
       // On-phone health needs no server keys; the app knows if the build can read it.
       ...Object.fromEntries(DEVICE_HEALTH_PROVIDERS.map((id) => [id, true])),
     };
@@ -95,6 +96,9 @@ export async function integrationRoutes(app: FastifyInstance) {
       const provider = PROVIDERS[request.params.provider];
       if (!provider) {
         return reply.status(404).send({ success: false, error: "Unknown provider" });
+      }
+      if (isHeld(provider.id)) {
+        return reply.status(403).send({ success: false, error: "This connection isn't available. Apple Health can bring the same data in." });
       }
       if (!provider.isConfigured()) {
         return reply.status(503).send({
@@ -192,6 +196,7 @@ export async function integrationRoutes(app: FastifyInstance) {
         return { success: true, data: result };
       } catch (err) {
         const message = err instanceof Error ? err.message : "Sync failed";
+        if (message !== "Not connected") request.log.warn({ provider: providerId, reason: message }, "integration sync failed");
         if (message === "Not connected") {
           return reply.status(404).send({ success: false, error: message });
         }

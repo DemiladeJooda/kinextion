@@ -111,7 +111,7 @@ export function RoomClient({ room }: { room: RoomView }) {
         {selected ? (
           <>
             {loading && !source ? (
-              <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-white/10 bg-slate-900 text-sm text-slate-400">
+              <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] text-sm text-white/55">
                 Loading…
               </div>
             ) : (
@@ -123,9 +123,9 @@ export function RoomClient({ room }: { room: RoomView }) {
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-slate-200">
+              <p className="text-white/85">
                 {selected.speaker.displayName ?? "A member"}
-                <span className="ml-2 text-sm tabular-nums text-slate-400">
+                <span className="ml-2 text-sm tabular-nums text-white/55">
                   {formatDuration(selected.durationSec)}
                 </span>
               </p>
@@ -140,8 +140,8 @@ export function RoomClient({ room }: { room: RoomView }) {
                       onClick={() => react(v.value)}
                       className={`rounded-full border px-3 py-1.5 text-sm transition disabled:opacity-40 ${
                         mine
-                          ? "border-transparent bg-[#00C47A] font-medium text-slate-950"
-                          : "border-white/20 text-slate-200 hover:border-white/40"
+                          ? "border-transparent bg-[#00C47A] font-semibold text-[#04140D]"
+                          : "border-white/20 text-white/85 hover:border-white/40"
                       }`}
                     >
                       {v.label}
@@ -150,32 +150,32 @@ export function RoomClient({ room }: { room: RoomView }) {
                 })}
               </div>
             </div>
-            <p className="mt-2 text-xs text-slate-500">
-              Your reaction stays private. Nobody sees the totals until the week closes — including you.
+            <p className="mt-2 text-xs text-white/50">
+              Your reaction stays private. Nobody sees the totals until the week closes, including you.
             </p>
 
             <section className="mt-8">
-              <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-400">Comments</h2>
+              <h2 className="text-sm font-semibold uppercase tracking-widest text-white/55">Comments</h2>
               <ul className="mt-3 space-y-3">
                 {comments.map((comment) => (
                   <li
                     key={comment.id}
                     className={comment.parentId ? "ml-6 border-l border-white/10 pl-4" : undefined}
                   >
-                    <p className="text-sm text-slate-300">
-                      <span className="font-medium text-slate-100">
+                    <p className="text-sm text-white/75">
+                      <span className="font-medium text-white">
                         {comment.author.displayName ?? (comment.deleted ? "Deleted" : "A member")}
                       </span>{" "}
-                      {comment.body ?? <em className="text-slate-500">comment deleted</em>}
+                      {comment.body ?? <em className="text-white/50">comment deleted</em>}
                     </p>
                     {!comment.deleted ? (
-                      <div className="mt-1 flex gap-3 text-xs text-slate-500">
-                        <button type="button" onClick={() => toggleLike(comment)} className="hover:text-slate-300">
+                      <div className="mt-1 flex gap-3 text-xs text-white/50">
+                        <button type="button" onClick={() => toggleLike(comment)} className="hover:text-white/75">
                           {comment.likedByMe ? "Liked" : "Like"}
                           {comment.likeCount > 0 ? ` · ${comment.likeCount}` : ""}
                         </button>
                         {!comment.parentId && !closed ? (
-                          <button type="button" onClick={() => setReplyTo(comment)} className="hover:text-slate-300">
+                          <button type="button" onClick={() => setReplyTo(comment)} className="hover:text-white/75">
                             Reply
                           </button>
                         ) : null}
@@ -184,14 +184,14 @@ export function RoomClient({ room }: { room: RoomView }) {
                   </li>
                 ))}
                 {comments.length === 0 ? (
-                  <li className="text-sm text-slate-500">No comments yet.</li>
+                  <li className="text-sm text-white/50">No comments yet.</li>
                 ) : null}
               </ul>
 
               {!closed ? (
                 <div className="mt-4">
                   {replyTo ? (
-                    <p className="mb-1 text-xs text-slate-400">
+                    <p className="mb-1 text-xs text-white/55">
                       Replying to {replyTo.author.displayName ?? "a member"} ·{" "}
                       <button type="button" onClick={() => setReplyTo(null)} className="underline">
                         cancel
@@ -204,27 +204,27 @@ export function RoomClient({ room }: { room: RoomView }) {
                       onChange={(e) => setDraft(e.target.value)}
                       maxLength={1000}
                       placeholder="Say something to them"
-                      className="flex-1 rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
+                      className="flex-1 min-w-0 rounded-full border border-white/15 bg-white/[0.045] px-4 py-2 text-sm text-white placeholder:text-white/50"
                     />
                     <button
                       type="button"
                       onClick={submitComment}
                       disabled={draft.trim().length === 0}
-                      className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-slate-900 disabled:opacity-40"
+                      className="rounded-full bg-white px-5 py-2 text-sm font-medium text-[#05070F] disabled:opacity-40"
                     >
                       Post
                     </button>
                   </div>
                 </div>
               ) : (
-                <p className="mt-4 text-sm text-slate-500">This conversation has closed.</p>
+                <p className="mt-4 text-sm text-white/50">This conversation has closed.</p>
               )}
             </section>
           </>
         ) : (
-          <div className="rounded-xl border border-white/10 bg-slate-900 p-8 text-slate-300">
-            <p className="font-medium text-slate-100">You&apos;re the first voice in this room.</p>
-            <p className="mt-2 text-sm text-slate-400">
+          <div className="rounded-xl border border-white/10 bg-white/[0.045] p-8 text-white/75">
+            <p className="font-medium text-white">You&apos;re the first voice in this room.</p>
+            <p className="mt-2 text-sm text-white/55">
               When others in your circle share theirs, they&apos;ll appear here.
             </p>
           </div>
@@ -233,7 +233,7 @@ export function RoomClient({ room }: { room: RoomView }) {
       </div>
 
       <aside>
-        <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-400">
+        <h2 className="text-sm font-semibold uppercase tracking-widest text-white/55">
           {room.circle.voices} {room.circle.voices === 1 ? "voice" : "voices"} from {room.community.name}
         </h2>
         <ul className="mt-3 space-y-1">
@@ -243,11 +243,11 @@ export function RoomClient({ room }: { room: RoomView }) {
                 type="button"
                 onClick={() => open(item)}
                 className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition ${
-                  selected?.id === item.id ? "bg-white/10 text-white" : "text-slate-300 hover:bg-white/5"
+                  selected?.id === item.id ? "bg-white/10 text-white" : "text-white/75 hover:bg-white/5"
                 }`}
               >
                 <span>{item.speaker.displayName ?? "A member"}</span>
-                <span className="tabular-nums text-xs text-slate-500">
+                <span className="tabular-nums text-xs text-white/50">
                   {formatDuration(item.durationSec)}
                   {item.commentCount > 0 ? ` · ${item.commentCount}💬` : ""}
                 </span>
@@ -255,7 +255,7 @@ export function RoomClient({ room }: { room: RoomView }) {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-xs text-slate-500">
+        <p className="mt-4 text-xs text-white/50">
           Everyone hears this room in a different order. Nobody is first.
         </p>
       </aside>

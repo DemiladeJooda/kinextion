@@ -17,6 +17,7 @@ import { communityContextFor } from "../community/context.js";
 import { lifeSignalsFor } from "../../lib/life-signals.js";
 import { agendaFor, refreshStaleCalendars } from "../../lib/integration-sync.js";
 import { investigationsForPrompt } from "../../lib/investigations.js";
+import { toolActivityForPrompt } from "../../lib/tool-activity.js";
 import { sharedCommunityDeps } from "../community/deps.js";
 import type { ChatMessage, Persona, UserProfile } from "@kinextion/shared";
 
@@ -118,10 +119,11 @@ export async function prepareTurn(
   // and anything being worked out. All best-effort and read in parallel; a
   // stale calendar is refreshed in the background for next time.
   refreshStaleCalendars(userId, timeZone);
-  const [lifeSignals, agenda, investigations] = await Promise.all([
+  const [lifeSignals, agenda, investigations, toolActivity] = await Promise.all([
     lifeSignalsFor(userId).catch(() => [] as string[]),
     agendaFor(userId, timeZone).catch(() => [] as string[]),
     investigationsForPrompt(userId, timeZone).catch(() => [] as string[]),
+    toolActivityForPrompt(userId, timeZone).catch(() => [] as string[]),
   ]);
 
   const ctx = buildContext(
@@ -133,6 +135,7 @@ export async function prepareTurn(
       lifeSignals: lifeSignals.length ? lifeSignals : undefined,
       agenda: agenda.length ? agenda : undefined,
       investigations: investigations.length ? investigations : undefined,
+      toolActivity: toolActivity.length ? toolActivity : undefined,
       patterns: patterns.length ? patterns : undefined,
       memoryFacts: memoryFacts.length ? memoryFacts : undefined,
       conversationSummary:

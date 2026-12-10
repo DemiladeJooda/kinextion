@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import { exerciseFormSchema, formById, type ExerciseForm } from "../forms/index.js";
 
 export interface AvatarActivity {
   id: string;
@@ -21,7 +22,7 @@ export interface AvatarActivity {
 
 export const AVATAR_ACTIVITIES: readonly AvatarActivity[] = [
   { id: "arms", label: "Arms", keywords: ["arm", "curl", "bicep", "tricep"], start: "standing in a gym holding dumbbells at their sides with arms straight", end: "in the same spot curling the dumbbells up to their shoulders" },
-  { id: "legs", label: "Legs", keywords: ["leg", "squat", "lunge"], start: "standing tall in a gym, about to squat", end: "in the same spot at the bottom of a bodyweight squat" },
+  { id: "legs", label: "Legs", keywords: ["leg", "squat", "lunge"], start: "seen from the side in a gym with nothing in their hands, standing tall with arms held straight out in front", end: "seen from the side in the same spot, at the bottom of a bodyweight squat with thighs level with the floor, heels flat, and arms straight out in front" },
   { id: "back", label: "Back & chest", keywords: ["back", "chest", "push-up", "pushup", "pull", "bench"], start: "at the top of a push-up on a gym floor with arms straight", end: "in the same spot at the bottom of a push-up" },
   { id: "core", label: "Core", keywords: ["core", "abs", "plank"], start: "holding a forearm plank on a mat, looking forward", end: "on the same mat in a side plank" },
   { id: "run", label: "Running", keywords: ["run", "jog", "cardio", "treadmill"], start: "running on a tree-lined path, left foot forward", end: "running on the same path, right foot forward" },
@@ -55,13 +56,52 @@ export const avatarRequestSchema = z.discriminatedUnion("kind", [
   /** Face from the front and each side, then the whole body. */
   z.object({ kind: z.literal("base"), consent: z.literal(true), images: z.array(photo).min(2).max(5) }),
   z.object({ kind: z.literal("mood"), consent: z.literal(true), mood: z.enum(["calm", "happy", "sad"]), avatar: photo, face: photo }),
-  z.object({ kind: z.literal("scene"), consent: z.literal(true), activity: z.string().max(30), frame: z.enum(["start", "end"]), avatar: photo }),
+  z.object({ kind: z.literal("scene"), consent: z.literal(true), activity: z.string().max(30), frame: z.enum(["start", "end"]), avatar: photo, previous: photo.optional() }),
+  /**
+   * Showing good form for one exercise. The library is named by id; one found
+   * online comes with the server's seal. `previous` is the first pose, so the
+   * second is drawn in the same place from the same camera.
+   */
+  z.object({
+    kind: z.literal("form"),
+    consent: z.literal(true),
+    exercise: z.union([
+      z.object({ id: z.string().max(60) }),
+      z.object({ found: exerciseFormSchema, seal: z.string().max(128) }),
+    ]),
+    frame: z.enum(["start", "end"]),
+    avatar: photo,
+    previous: photo.optional(),
+  }),
 ]);
 
 export type AvatarRequest = z.infer<typeof avatarRequestSchema>;
 
 const LOOK = "A near-photorealistic high-end 3D digital double, the quality of a modern AAA game character, clearly a digital avatar and not a photograph.";
 const KEEP = "Keep exactly this person's face, skin tone, hair, facial hair, age and true body shape and size. Do not make them slimmer, more muscular, younger or more conventionally attractive. Always fully and modestly clothed.";
+
+const STUDIO =
+  "Setting: an empty studio with a plain deep navy wall and a plain dark floor. No gym, no windows, no other equipment, no text. The camera is level at hip height and far enough back that the whole body fits with space around it.";
+
+const SAME =
+  "The second image is the same avatar a moment earlier. Keep the camera, background, lighting, clothing and equipment exactly as they are there. Only the pose changes.";
+
+/** One of the two poses that show how an exercise is done. */
+export function formPrompt(exercise: Pick<ExerciseForm, "name" | "start" | "end">, frame: "start" | "end", hasPrevious: boolean): string {
+  return [
+    "The first image is a digital avatar of a person.",
+    hasPrevious ? SAME : STUDIO,
+    `Draw the same avatar in exactly this pose: ${exercise[frame]}.`,
+    `This is only the ${frame === "start" ? "starting position, before the movement happens" : "finishing position"}, for "${exercise.name}". Follow this pose precisely: it is an instructional picture, so every joint position matters more than style. Anatomy must be correct, with two arms and two legs.`,
+    LOOK,
+    KEEP,
+  ].join(" ");
+}
+
+/** The library exercise a request names, or the found one it carries. */
+export function exerciseOf(request: Extract<AvatarRequest, { kind: "form" }>): ExerciseForm | null {
+  return "id" in request.exercise ? formById(request.exercise.id) : request.exercise.found;
+}
 
 export function avatarPrompt(request: AvatarRequest): string | null {
   if (request.kind === "base") {
@@ -71,7 +111,11 @@ export function avatarPrompt(request: AvatarRequest): string | null {
     const mood = AVATAR_MOODS.find((m) => m.id === request.mood);
     return mood ? `The first image is a digital avatar. The second is a photo of the same person, for reference on how their face looks with this expression. Make a head-and-shoulders portrait of the same avatar with ${mood.direction}. ${LOOK} ${KEEP} Plain deep navy background.` : null;
   }
+  if (request.kind === "form") {
+    const exercise = exerciseOf(request);
+    return exercise ? formPrompt(exercise, request.frame, Boolean(request.previous)) : null;
+  }
   const activity = AVATAR_ACTIVITIES.find((a) => a.id === request.activity);
   if (!activity) return null;
-  return `This image is a digital avatar of a person. Show the same avatar ${request.frame === "start" ? activity.start : activity.end}. ${LOOK} ${KEEP} Same face and same clothing style, or clothing that suits the activity. Whole body visible in the frame, with the camera position and background kept simple and steady.`;
+  return `The first image is a digital avatar of a person. ${request.previous ? SAME : ""} Show the same avatar ${request.frame === "start" ? activity.start : activity.end}. ${LOOK} ${KEEP} Same face and same clothing style, or clothing that suits the activity. Whole body visible in the frame, with the camera position and background kept simple and steady.`;
 }

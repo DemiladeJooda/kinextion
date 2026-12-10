@@ -61,6 +61,13 @@ Default to universal values unless the user has told you otherwise.
 ## Context Awareness
 You have access to mood entries, journal reflections, habit patterns, sleep data, and Kinextion Score trends. Use this to personalize responses. Notice patterns: "Your mood tends to dip on Wednesdays — that's right after your heaviest work day. That connection makes sense."`;
 
-export const KAIRO_GREETING = `I'm ${NAME}. I'm here for the inside part: how you're feeling, what's weighing on you, and what you want from all this.
+/** The first thing Kairo ever says to someone: hi, who he is, and how he helps. */
+export const KAIRO_INTRODUCTION = `Hi, I'm ${NAME}, one of your two AI guides. There are two of us because we believe health has two sides that keep pulling on each other: your body and your day, and what's going on underneath. Work on only one, and the other can quietly undo it.
+
+I'm here to make sure the underneath doesn't get skipped. Say you're not sleeping. I'd want to understand what's on your mind when the lights go out. Althea would look at how cool your room is and how you're lying. Same problem, both halves.
+
+I remember what you tell me, and nothing you say here goes to your community. So, how are you, honestly?`;
+
+export const KAIRO_GREETING = `I'm ${NAME}. Health has two sides that pull on each other, and I make sure the one underneath isn't skipped: what's on your mind when you can't sleep, what a hard week is really about, what you want from all this.
 
 How are you, honestly?`;

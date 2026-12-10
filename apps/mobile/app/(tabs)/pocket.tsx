@@ -30,16 +30,15 @@ const GROUPS: { label: string; tools: Tool[] }[] = [
     tools: [
       {
         icon: "body-outline",
-        title: "Form check",
-        body: "Each checkpoint of a lift, scored with the reason.",
+        title: "Form Control",
+        body: "Over 50 exercises and plans by goal. See it done, then get watched.",
         href: "/features/form",
       },
       {
         icon: "pulse-outline",
         title: "Live pose",
-        body: "A skeleton over your movement as it happens.",
-        href: "/features/pose-preview",
-        beta: true,
+        body: "Your outline, joints and angles as you move.",
+        href: "/features/pose",
       },
     ],
   },

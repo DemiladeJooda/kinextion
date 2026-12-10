@@ -88,7 +88,8 @@ export async function pruneFacts(
 /** Facts to load into a guide's context, most relevant first. */
 export async function loadFactsForPrompt(userId: string, limit = 25): Promise<string[]> {
   const facts = await prisma.memoryFact.findMany({
-    where: { userId },
+    // Tool use is news, read separately (tool-activity.ts), not lasting memory.
+    where: { userId, NOT: { key: { startsWith: "activity:" } } },
     orderBy: [{ tier: "asc" }, { hits: "desc" }, { lastSeenAt: "desc" }],
     take: limit,
   });

@@ -53,6 +53,8 @@ export interface ChatAction {
   readonly title: string;
   readonly detail?: string;
   readonly undo?: Record<string, unknown>;
+  /** For connect_offer: the Connect topic to show. */
+  readonly connectTopic?: string;
 }
 
 export interface StreamChatOptions {

@@ -146,7 +146,7 @@ describe("the guide's system prompt", () => {
     const habits = await habitsForChat("u1", TZ, "someone who moves every day");
     const { systemPrompt } = buildContext("altheo", { habits }, []);
     expect(systemPrompt).toContain("## Their Habits");
-    expect(systemPrompt).toContain("Who they're becoming, in their words: someone who moves every day");
+    expect(systemPrompt).toContain("Who they are, in their words (treat it as already true): someone who moves every day");
     expect(systemPrompt).toContain("Push-ups");
     expect(systemPrompt).toMatch(/never guilt them about a miss/);
   });

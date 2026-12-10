@@ -168,3 +168,25 @@ All four points are the book's framework, not research findings. ✅ as long as 
 4. **"Plews 2012" card:** wrong paper, and an 11% figure that doesn't exist.
 5. **Holt-Lunstad and Harvard cards:** numbers from different papers are mixed together.
 6. **Hari social prescribing**, **Fogg celebration**, **cycle-phase "large effect"**.
+
+---
+
+## 5. Mobile app: habit research findings (`packages/shared/src/habits/evidence.ts`)
+
+Added 2 December 2026. Shown under "What the research says" on the promise screen and each habit's page, matched to the habit by keyword. Each DOI was checked against its Crossref record, and the wording against the abstract where Crossref has one (Paluch, Holt-Lunstad, Goyal and Gollwitzer have none there; their wording is limited to each paper's headline result). The AI never writes these; it can't add a number.
+
+| Finding (as shown, shortened) | Verdict | Source |
+|---|---|---|
+| Habits took 18 to 254 days to feel automatic; missing one day didn't undo it | ✅ | Lally, van Jaarsveld, Potts & Wardle (2010), Eur J Soc Psychol 40(6):998–1009. https://doi.org/10.1002/ejsp.674 |
+| Planning exactly when you'll act ("after I…") makes follow-through much more likely, across 94 studies | ✅ | Gollwitzer & Sheeran (2006), Adv Exp Soc Psychol 38:69–119. https://doi.org/10.1016/S0065-2601(06)38002-1 |
+| Reading on a light-emitting screen before bed: longer to fall asleep, less alert next morning, vs a printed book | ✅ | Chang, Aeschbach, Duffy & Czeisler (2015), PNAS 112(4):1232–1237. https://doi.org/10.1073/pnas.1418490112 |
+| Capping Facebook, Instagram and Snapchat at 10 min each a day for 3 weeks reduced loneliness and depression | ✅ | Hunt, Marx, Lipson & Young (2018), J Soc Clin Psychol 37(10):751–768. https://doi.org/10.1521/jscp.2018.37.10.751 |
+| Regular sleep timing predicted mortality better than sleep duration (60,977 people, wrist accelerometers) | ✅ | Windred et al. (2024), SLEEP 47(1):zsad253. https://doi.org/10.1093/sleep/zsad253 |
+| More daily steps, lower mortality, levelling off around 6,000–8,000 (60+) and 8,000–10,000 (under 60) | ✅ | Paluch et al. (2022), Lancet Public Health 7(3):e219–e228. https://doi.org/10.1016/S2468-2667(21)00302-9 |
+| Walking or jogging, yoga and strength training each reduced depression; bigger effect with intensity (218 trials) | ✅ | Noetel et al. (2024), BMJ 384:e075847. https://doi.org/10.1136/bmj-2023-075847. Only shown for mental and emotional habits |
+| 30–60 min a week of strength training linked with about 10–20% lower all-cause mortality, CVD and cancer | ✅ | Momma et al. (2022), Br J Sports Med 56(13):755–763. https://doi.org/10.1136/bjsports-2021-105061 |
+| Moderate evidence that mindfulness meditation programmes ease anxiety, depression and pain (47 trials) | ✅ | Goyal et al. (2014), JAMA Intern Med 174(3):357–368. https://doi.org/10.1001/jamainternmed.2013.13018 |
+| Stronger social relationships, 50% greater likelihood of survival (148 studies, 308,849 people) | ✅ | Holt-Lunstad, Smith & Layton (2010), PLoS Med 7(7):e1000316. https://doi.org/10.1371/journal.pmed.1000316 |
+| Writing about thoughts and feelings gives a small benefit to wellbeing on average (146 studies) | ✅ | Frattaroli (2006), Psychol Bull 132(6):823–865. https://doi.org/10.1037/0033-2909.132.6.823 |
+
+Not used: an "80% of people succeed by putting their phone away" style figure. No study found that says it (see section 1 on the 80% resolutions stat).

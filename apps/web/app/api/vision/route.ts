@@ -33,7 +33,7 @@ export const maxDuration = 45;
  * here if a mode ever needs the extra reasoning depth.
  */
 const MODEL = "claude-sonnet-5";
-const MAX_TOKENS = 1024;
+const MAX_TOKENS = 2000;
 
 // ─── Limits ───────────────────────────────────────────────────────────────────
 /** ~1.4MB of base64 ≈ a 1MB JPEG. The app downscales well below this. */
@@ -137,6 +137,8 @@ export async function POST(req: Request) {
       {
         model: MODEL,
         max_tokens: MAX_TOKENS,
+        // A frame is read while someone is mid-rep, so answer straight away.
+        thinking: { type: "disabled" },
         system: VISION_MODES[mode].system,
         messages: [
           {
@@ -149,19 +151,12 @@ export async function POST(req: Request) {
               { type: "text", text: prompt },
             ],
           },
-          // Prefilling the opening brace removes the preamble the model would
-          // otherwise write, which both saves tokens and makes parsing exact.
-          { role: "assistant", content: "{" },
         ],
       },
       { signal: req.signal }
     );
 
-    raw =
-      "{" +
-      message.content
-        .map((block) => (block.type === "text" ? block.text : ""))
-        .join("");
+    raw = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
   } catch (err) {
     if (req.signal.aborted) return new Response(null, { status: 499 });
 

@@ -2,7 +2,7 @@
 
 import { useRef, useEffect, useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { motion, useScroll } from "motion/react";
 import { SignInButton, UserButton, useUser } from "@clerk/nextjs";
 import { track } from "@/lib/analytics";
 
@@ -25,6 +25,7 @@ export function TabNav({ tabs, activeTab, onTabChange, onEarlyAccess, onTalk }: 
   const navRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { isSignedIn, isLoaded } = useUser();
+  const { scrollYProgress } = useScroll();
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Keep the active pill in view on desktop, where the strip can still
@@ -76,6 +77,13 @@ export function TabNav({ tabs, activeTab, onTabChange, onEarlyAccess, onTalk }: 
       >
         {/* Light glass backdrop */}
         <div className="absolute inset-0 bg-[#070B14]/75 backdrop-blur-xl" />
+
+        {/* How far down the page you are, in the aurora's colours. */}
+        <motion.div
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 h-[2px] origin-left"
+          style={{ scaleX: scrollYProgress, background: "linear-gradient(90deg, #00C47A, #0ABAB5 45%, #A855F7)" }}
+        />
 
         <div className="relative flex items-center h-full px-4 sm:px-6 gap-2">
           {/* Logo. The wordmark appears alongside the mark once there's room
@@ -162,6 +170,7 @@ export function TabNav({ tabs, activeTab, onTabChange, onEarlyAccess, onTalk }: 
               ))}
 
             <button
+              data-burst
               onClick={onTalk}
               className="hidden md:flex items-center gap-1.5 px-3.5 h-9 text-[13px] font-semibold rounded-full text-white border border-white/15 hover:border-white/30 whitespace-nowrap cursor-pointer"
             >
@@ -170,6 +179,7 @@ export function TabNav({ tabs, activeTab, onTabChange, onEarlyAccess, onTalk }: 
             </button>
 
             <button
+              data-burst
               onClick={() => {
                 track("cta_click", activeTab, { target: "early_access" });
                 onEarlyAccess();

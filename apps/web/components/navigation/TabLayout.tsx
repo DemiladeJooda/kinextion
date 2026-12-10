@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { TabNav } from "./TabNav";
 import { NavigateContext } from "./navigation-context";
 import { ChatContext, type GuideId } from "@/components/chat/chat-context";
@@ -13,6 +13,7 @@ import { HowItWorksSection } from "@/components/sections/HowItWorksSection";
 import { CommunitySection } from "@/components/sections/CommunitySection";
 import { ResearchSection } from "@/components/sections/ResearchSection";
 import { StorySection } from "@/components/sections/StorySection";
+import { BurstLayer } from "@/components/aurora/BurstLayer";
 import { SpaceBackground } from "@/components/aurora/SpaceBackground";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { PageAnalytics } from "@/components/analytics/PageAnalytics";
@@ -28,6 +29,17 @@ export const TABS = [
   { id: "research", label: "How It Works" },
   { id: "story", label: "Our Story" },
 ];
+
+/** The colour each page arrives in. */
+const WASH: Record<string, string> = {
+  home: "#0ABAB5",
+  problem: "#A855F7",
+  shift: "#00C47A",
+  "how-it-works": "#0ABAB5",
+  community: "#0ABAB5",
+  research: "#3B82F6",
+  story: "#00C47A",
+};
 
 /** The pages that end with the early-access form. */
 const SIGNUP_TABS = new Set(["shift", "how-it-works"]);
@@ -82,37 +94,46 @@ export function TabLayout() {
   }
 
   return (
-    <NavigateContext value={navigate}>
-      <ChatContext value={openChat}>
-        <PageAnalytics tab={activeTab} />
+    <MotionConfig reducedMotion="user">
+      <NavigateContext value={navigate}>
+        <ChatContext value={openChat}>
+          <PageAnalytics tab={activeTab} />
 
-        <TabNav
-          tabs={TABS}
-          activeTab={activeTab}
-          onTabChange={navigate}
-          onEarlyAccess={goToEarlyAccess}
-          onTalk={() => openChat()}
-        />
+          <TabNav
+            tabs={TABS}
+            activeTab={activeTab}
+            onTabChange={navigate}
+            onEarlyAccess={goToEarlyAccess}
+            onTalk={() => openChat()}
+          />
 
-        <SpaceBackground />
+          <SpaceBackground />
+          <div
+            key={`wash-${activeTab}`}
+            aria-hidden
+            className="kx-wash"
+            style={{ "--kx-wash": `${WASH[activeTab] ?? WASH.home}99` } as React.CSSProperties}
+          />
+          <BurstLayer />
 
-        <div className="relative z-[1] text-white" style={{ paddingTop: "var(--nav-height, 56px)" }}>
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
-          >
-            {renderSection()}
-          </motion.div>
+          <div className="relative z-[1] text-white" style={{ paddingTop: "var(--nav-height, 56px)" }}>
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
+            >
+              {renderSection()}
+            </motion.div>
 
-          <SiteFooter />
-        </div>
+            <SiteFooter />
+          </div>
 
-        <AnimatePresence>
-          {chatGuide ? <GuideConversation initialGuide={chatGuide} onClose={closeChat} /> : null}
-        </AnimatePresence>
-      </ChatContext>
-    </NavigateContext>
+          <AnimatePresence>
+            {chatGuide ? <GuideConversation initialGuide={chatGuide} onClose={closeChat} /> : null}
+          </AnimatePresence>
+        </ChatContext>
+      </NavigateContext>
+    </MotionConfig>
   );
 }

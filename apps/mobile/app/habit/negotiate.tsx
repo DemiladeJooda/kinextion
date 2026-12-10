@@ -59,6 +59,9 @@ export default function NegotiateHabitScreen() {
           routine={known.routine}
           obstacles={known.obstacles ?? []}
           helpStyle={known.helpStyle as HelpStyleId | undefined}
+          helpStyleOwn={known.helpStyleOwn}
+          involvement={known.involvement}
+          category={findFocusArea(known.area)?.category}
           coreWhy={known.coreWhy}
           submitting={saving}
           onCommit={(p) => void commit(p)}

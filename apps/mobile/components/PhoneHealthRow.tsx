@@ -8,12 +8,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import * as Haptics from "expo-haptics";
 
-import { Row, TextLink, Txt } from "./ui";
+import { Divider, Row, TextLink, Txt } from "./ui";
 import { useApi } from "../hooks/useApi";
-import { PHONE_HEALTH, healthSource, readRecentDays } from "../lib/health";
+import { PHONE_HEALTH, connectPhoneHealth, healthSource } from "../lib/health";
 import { color, space } from "../theme";
 
 export function PhoneHealthRow() {
@@ -25,10 +25,10 @@ export function PhoneHealthRow() {
 
   useEffect(() => {
     if (!PHONE_HEALTH) return;
-    api
-      .listIntegrations()
-      .then((l) =>
-        setConnected(l.integrations.some((i) => i.provider === PHONE_HEALTH!.provider && i.status !== "disconnected"))
+    // Connected on the account, and asked on this phone: a new phone starts over.
+    Promise.all([api.listIntegrations(), healthSource()?.hasAsked() ?? true])
+      .then(([l, asked]) =>
+        setConnected(asked && l.integrations.some((i) => i.provider === PHONE_HEALTH!.provider && i.status !== "disconnected"))
       )
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -38,18 +38,15 @@ export function PhoneHealthRow() {
   const { provider, label } = PHONE_HEALTH;
 
   const connect = async () => {
-    const source = healthSource();
-    if (!source) return;
     setBusy(true);
     setNote(null);
     try {
-      if (!(await source.requestAccess())) {
+      const found = await connectPhoneHealth(api);
+      if (found === null) {
         setNote(`${label} access is off. You can turn it on in your phone's settings.`);
         return;
       }
-      await api.connectDeviceHealth(provider);
-      const days = await readRecentDays();
-      if (days.length) await api.ingestDeviceHealth(provider, days);
+      if (found === 0) setNote(`No readings from the last week. If that's a surprise, check that Kinextion is allowed to read them in ${label}.`);
       setConnected(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
@@ -59,26 +56,52 @@ export function PhoneHealthRow() {
     }
   };
 
+  const disconnect = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      await api.disconnectIntegration(provider);
+      setConnected(false);
+      setNote(`Disconnected, and what it sent is gone. To take back the permission too, open ${label} on your phone.`);
+    } catch {
+      setNote("Couldn't disconnect just now. Try again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const manage = () =>
+    Alert.alert(label, "Disconnecting also removes the readings it sent.", [
+      { text: "Disconnect", style: "destructive", onPress: () => void disconnect() },
+      { text: "Cancel", style: "cancel" },
+    ]);
+
   return (
     <View>
       <Row
         title={label}
+        divider={false}
+        onPress={connected && !busy ? manage : undefined}
+        accessibilityLabel={connected ? `${label}, connected. Manage` : undefined}
         detail={
           busy
-            ? "Asking your phone"
+            ? connected
+              ? "Working on it"
+              : "Asking your phone"
             : connected && readable
-              ? "Connected. Steps and workouts sync when you open Today."
+              ? "Connected. Steps, workouts and sleep sync when you open Today."
               : readable
-                ? "Steps and workouts, read on your phone. No extra account."
+                ? "Steps, workouts and sleep, read on your phone. No extra account."
                 : "Coming in the next app update"
         }
         trailing={readable && !connected && !busy ? <TextLink label="Connect" onPress={() => void connect()} /> : connected ? <ConnectedMark /> : null}
       />
       {note ? (
-        <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
+        <Txt variant="small" c={color.textMuted} style={{ marginBottom: space.lg }}>
           {note}
         </Txt>
       ) : null}
+      <Divider />
     </View>
   );
 }

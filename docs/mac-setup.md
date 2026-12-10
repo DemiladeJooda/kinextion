@@ -9,7 +9,7 @@ What a development build gets you that Expo Go couldn't:
 
 - On-device speech recognition (`expo-speech-recognition`), instead of sending audio to
   the API to transcribe.
-- Live pose tracking (`@pose-tracker/react-native-pose-estimation`).
+- The live pose camera (MediaPipe in a web view). It works anywhere, but the Simulator has no camera. Set `EXPO_PUBLIC_POSE_SAMPLE` to a picture or video URL to try it there.
 - Reliable local notifications and the real app icon, name and permissions prompts.
 - The way in for Apple Health (HealthKit) and the home-screen widget, which can't run in
   Expo Go at all.

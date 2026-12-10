@@ -24,6 +24,7 @@ export {
   resolveGuideId,
   getSystemPrompt,
   getGreeting,
+  getIntroduction,
   buildSystemPrompt,
   VOICE_BLOCK,
 } from "./personas/index";

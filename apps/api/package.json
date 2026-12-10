@@ -18,7 +18,8 @@
     "onboarding:smoke": "tsx --env-file-if-exists=../../.env scripts/onboarding-smoke.ts",
     "chat:smoke": "tsx --env-file-if-exists=../../.env scripts/chat-tools-smoke.ts",
     "habit:metrics": "tsx --env-file-if-exists=../../.env scripts/habit-metrics.ts",
-    "ai:costs": "tsx --env-file-if-exists=../../.env scripts/ai-costs.ts"
+    "ai:costs": "tsx --env-file-if-exists=../../.env scripts/ai-costs.ts",
+    "usage:report": "tsx --env-file-if-exists=../../.env scripts/usage-report.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

@@ -23,8 +23,14 @@ import {
   COACHING_INTENSITY_OPTIONS,
   accessOptionsFor,
   GOAL_OPTIONS,
+  INVOLVEMENT_LEVELS,
   SCORE_PERIOD_OPTIONS,
   SPIRITUAL_DIAL_OPTIONS,
+  SUPPORT_TOOLS_OPTIONS,
+  SUPPORT_TOOL_KINDS,
+  type InvolvementId,
+  type SupportToolKind,
+  type SupportToolsLevel,
 } from "@kinextion/shared";
 
 import {
@@ -77,6 +83,9 @@ export default function EditProfileScreen() {
   const [dial, setDial] = useState<Dial>("universal");
   const [intensity, setIntensity] = useState<Intensity>("balanced");
   const [scorePeriod, setScorePeriod] = useState<ScorePeriod>("weekly");
+  const [supportTools, setSupportTools] = useState<SupportToolsLevel>("suggest");
+  const [toolKinds, setToolKinds] = useState<SupportToolKind[]>([]);
+  const [involvement, setInvolvement] = useState<InvolvementId | undefined>();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -100,6 +109,10 @@ export default function EditProfileScreen() {
         setDial(p.preferences?.aiPersonalityDial ?? "universal");
         setIntensity(p.preferences?.coachingIntensity ?? "balanced");
         setScorePeriod(p.preferences?.scorePeriod ?? "weekly");
+        // Suggesting, never acting, until someone says otherwise.
+        setSupportTools(p.preferences?.supportTools ?? "suggest");
+        setToolKinds(p.preferences?.supportToolKinds ?? []);
+        setInvolvement(p.preferences?.involvement);
       })
       .catch(() => setError("Couldn't load your profile."))
       .finally(() => {
@@ -136,7 +149,14 @@ export default function EditProfileScreen() {
         primaryGoals: goals,
         weeklyAvailability: availability,
         equipment,
-        preferences: { aiPersonalityDial: dial, coachingIntensity: intensity, scorePeriod },
+        preferences: {
+          aiPersonalityDial: dial,
+          coachingIntensity: intensity,
+          scorePeriod,
+          supportTools,
+          supportToolKinds: toolKinds,
+          ...(involvement ? { involvement, calendarDetail: INVOLVEMENT_LEVELS.find((l) => l.id === involvement)?.calendarDetail } : {}),
+        },
       });
       router.back();
     } catch (err) {
@@ -359,7 +379,7 @@ export default function EditProfileScreen() {
                     <Label c={color.amber}>How hard the guides push</Label>
                   </View>
                   <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
-                    Applies to both Altheo and Kairo.
+                    Applies to both Althea and Kairo.
                   </Txt>
                   <View style={{ gap: space.sm, marginTop: space.lg }}>
                     {COACHING_INTENSITY_OPTIONS.map((option) => (
@@ -372,6 +392,121 @@ export default function EditProfileScreen() {
                         onPress={() => setIntensity(option.value as Intensity)}
                       />
                     ))}
+                  </View>
+                </Card>
+              </Animated.View>
+
+              {/* ── How far the guides go: the first read on data, from onboarding ── */}
+              <Animated.View entering={FadeInDown.duration(400).delay(80)}>
+                <Card accent={color.teal}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                    <Ionicons name="key-outline" size={16} color={color.teal} />
+                    <Label c={color.teal}>How far your guides can go</Label>
+                  </View>
+                  <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
+                    The more they can see, the more they can do for you. Each permission is still asked for on its own.
+                  </Txt>
+                  <View style={{ gap: space.sm, marginTop: space.lg }}>
+                    {INVOLVEMENT_LEVELS.map((level) => (
+                      <SelectRow
+                        key={level.id}
+                        label={level.label}
+                        detail={level.note}
+                        selected={involvement === level.id}
+                        accent={color.teal}
+                        onPress={() => {
+                          setInvolvement(level.id);
+                          // Sets the two dials below to match; either can still be fine-tuned.
+                          setSupportTools(level.supportTools);
+                          setIntensity(level.intensity);
+                        }}
+                      />
+                    ))}
+                  </View>
+                </Card>
+              </Animated.View>
+
+              {/* ── Support tools: the "resources" dial ───────────────── */}
+              <Animated.View entering={FadeInDown.duration(400).delay(90)}>
+                <Card accent={color.green}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                    <Ionicons name="construct-outline" size={16} color={color.green} />
+                    <Label c={color.green}>What the guides can do, not just say</Label>
+                  </View>
+                  <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
+                    If scrolling is the thing, talking only goes so far. A guide can help you put a limit in place,
+                    once you&apos;ve agreed on it together.
+                  </Txt>
+                  <View style={{ gap: space.sm, marginTop: space.lg }}>
+                    {SUPPORT_TOOLS_OPTIONS.map((option) => (
+                      <SelectRow
+                        key={option.value}
+                        label={option.label}
+                        detail={option.description}
+                        selected={supportTools === option.value}
+                        accent={color.green}
+                        onPress={() => setSupportTools(option.value)}
+                      />
+                    ))}
+                  </View>
+
+                  {supportTools !== "talk" ? (
+                    <Animated.View entering={FadeInDown.duration(300)} style={{ marginTop: space.xl }}>
+                      <Txt variant="small" c={color.textMuted}>
+                        Which ones? Leave them all off and a guide can suggest any.
+                      </Txt>
+                      <View style={{ marginTop: space.sm }}>
+                        {SUPPORT_TOOL_KINDS.map((kind, i) => {
+                          const on = toolKinds.includes(kind.value);
+                          return (
+                            <PressCard
+                              key={kind.value}
+                              haptic="light"
+                              onPress={() =>
+                                setToolKinds(on ? toolKinds.filter((k) => k !== kind.value) : [...toolKinds, kind.value])
+                              }
+                              style={{
+                                paddingVertical: space.md,
+                                paddingHorizontal: 0,
+                                backgroundColor: "transparent",
+                                borderWidth: 0,
+                                borderBottomWidth: i === SUPPORT_TOOL_KINDS.length - 1 ? 0 : 1,
+                                borderRadius: 0,
+                                borderColor: color.border,
+                                shadowOpacity: 0,
+                                elevation: 0,
+                              }}
+                            >
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+                                <Ionicons
+                                  name={on ? "checkbox" : "square-outline"}
+                                  size={20}
+                                  color={on ? color.green : color.textFaint}
+                                />
+                                <View style={{ flex: 1 }}>
+                                  <Txt variant="body">{kind.label}</Txt>
+                                  <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
+                                    {kind.description}
+                                  </Txt>
+                                </View>
+                              </View>
+                            </PressCard>
+                          );
+                        })}
+                      </View>
+                      <Txt variant="small" c={color.textFaint} style={{ marginTop: space.sm }}>
+                        For now, limits, quiet hours and the filter are set by you in Screen Time, with the guide
+                        walking you through it. Setting them for you comes once Apple approves Kinextion for it.
+                      </Txt>
+                    </Animated.View>
+                  ) : null}
+
+                  <View style={{ flexDirection: "row", gap: space.sm, alignItems: "flex-start", marginTop: space.lg }}>
+                    <Ionicons name="eye-off-outline" size={14} color={color.textFaint} style={{ marginTop: 2 }} />
+                    <Txt variant="small" c={color.textFaint} style={{ flex: 1 }}>
+                      Kinextion never sees what you do or watch inside other apps. iPhone doesn&apos;t allow it, and
+                      we wouldn&apos;t want it. Limits only ever go in with your yes.
+                    </Txt>
                   </View>
                 </Card>
               </Animated.View>

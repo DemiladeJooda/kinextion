@@ -7,12 +7,14 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CycleResultView } from "@kinextion/shared";
+import { AppShell } from "@/components/navigation/AppShell";
 import { loadCommunity, loadHistory } from "@/lib/community-api";
 
 export const dynamic = "force-dynamic";
+
+const BACK = { href: "/community", label: "Your week" };
 
 export async function generateMetadata({
   params,
@@ -21,7 +23,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { communityId } = await params;
   const { data } = await loadCommunity(communityId);
-  return { title: data ? `${data.community.name} — Kinextion` : "Community — Kinextion" };
+  return { title: data ? `${data.community.name} · Kinextion` : "Community · Kinextion" };
 }
 
 function ResultBar({ result }: { result: CycleResultView }) {
@@ -32,12 +34,12 @@ function ResultBar({ result }: { result: CycleResultView }) {
   ];
   return (
     <div>
-      <div className="flex h-2 overflow-hidden rounded bg-slate-200">
+      <div className="flex h-2 overflow-hidden rounded bg-white/10">
         {slices.map((s) => (
           <div key={s.label} className={s.tone} style={{ width: `${s.pct}%` }} title={`${s.pct}% ${s.label}`} />
         ))}
       </div>
-      <p className="mt-2 text-sm tabular-nums text-slate-500">
+      <p className="mt-2 text-sm tabular-nums text-white/55">
         {result.agreePct}% agree · {result.mixedPct}% mixed · {result.disagreePct}% disagree ·{" "}
         {result.voices} {result.voices === 1 ? "voice" : "voices"}
       </p>
@@ -52,9 +54,9 @@ export default async function CommunityPage({ params }: { params: Promise<{ comm
   if (!detail.data) {
     if (detail.unreachable) {
       return (
-        <main className="min-h-screen bg-slate-50 px-6 py-20 text-center text-slate-600">
-          We can&apos;t reach this community right now.
-        </main>
+        <AppShell back={BACK}>
+          <p className="py-16 text-center text-white/70">We can&apos;t reach this community right now.</p>
+        </AppShell>
       );
     }
     notFound();
@@ -65,39 +67,30 @@ export default async function CommunityPage({ params }: { params: Promise<{ comm
   const recurring = history.data?.recurring ?? [];
 
   return (
-    <main className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-3xl items-center px-6">
-          <Link href="/community" className="text-sm text-slate-600 hover:text-slate-900">
-            ← Your week
-          </Link>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-3xl px-6 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{community.name}</h1>
-        <p className="mt-2 text-slate-600">
+    <AppShell back={BACK}>
+        <h1 className="text-3xl font-semibold sm:text-4xl text-white">{community.name}</h1>
+        <p className="mt-2 text-white/70">
           {community.memberCount} {community.memberCount === 1 ? "member" : "members"}
           {membership ? ` · you've been here since ${new Date(membership.joinedAt).toLocaleDateString()}` : ""}
           {community.status === "forming" && community.foundersNeeded
             ? ` · ${community.foundersNeeded} more founders needed`
             : ""}
         </p>
-        {community.description ? <p className="mt-4 text-slate-700">{community.description}</p> : null}
+        {community.description ? <p className="mt-4 text-white/80">{community.description}</p> : null}
 
         {recurring.length > 0 ? (
           <section className="mt-10">
-            <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-500">
+            <h2 className="text-sm font-semibold uppercase tracking-widest text-white/55">
               Questions this community came back to
             </h2>
             <div className="mt-4 space-y-6">
               {recurring.map((group) => (
-                <div key={group.topicKey} className="rounded-xl border border-slate-200 bg-white p-5">
-                  <p className="font-medium text-slate-900">{group.text}</p>
+                <div key={group.topicKey} className="rounded-2xl border border-white/10 bg-white/[0.045] p-5">
+                  <p className="font-medium text-white">{group.text}</p>
                   <div className="mt-4 space-y-4">
                     {group.results.map((result) => (
                       <div key={result.weekKey}>
-                        <p className="text-xs uppercase tracking-widest text-slate-400">
+                        <p className="text-xs uppercase tracking-widest text-white/50">
                           {new Date(result.closedAt).toLocaleDateString(undefined, {
                             month: "long",
                             year: "numeric",
@@ -116,20 +109,20 @@ export default async function CommunityPage({ params }: { params: Promise<{ comm
         ) : null}
 
         <section className="mt-10">
-          <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-500">
+          <h2 className="text-sm font-semibold uppercase tracking-widest text-white/55">
             Where the rooms landed
           </h2>
           {results.length === 0 ? (
-            <p className="mt-3 text-slate-600">
-              No weeks have closed yet. When one does, what the community thought stays here — the
+            <p className="mt-3 text-white/70">
+              No weeks have closed yet. When one does, what the community thought stays here. The
               recordings don&apos;t.
             </p>
           ) : (
             <ul className="mt-4 space-y-4">
               {results.map((result) => (
-                <li key={`${result.weekKey}-${result.topic.topicKey}`} className="rounded-xl border border-slate-200 bg-white p-5">
-                  <p className="font-medium text-slate-900">{result.topic.text}</p>
-                  <p className="mt-1 text-xs uppercase tracking-widest text-slate-400">{result.weekKey}</p>
+                <li key={`${result.weekKey}-${result.topic.topicKey}`} className="rounded-2xl border border-white/10 bg-white/[0.045] p-5">
+                  <p className="font-medium text-white">{result.topic.text}</p>
+                  <p className="mt-1 text-xs uppercase tracking-widest text-white/50">{result.weekKey}</p>
                   <div className="mt-3">
                     <ResultBar result={result} />
                   </div>
@@ -138,7 +131,6 @@ export default async function CommunityPage({ params }: { params: Promise<{ comm
             </ul>
           )}
         </section>
-      </div>
-    </main>
+    </AppShell>
   );
 }

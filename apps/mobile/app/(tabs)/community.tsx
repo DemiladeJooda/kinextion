@@ -14,7 +14,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import type { BallotView, CycleView, MyWeekView, WeekView } from "@kinextion/shared";
+import type { BallotView, CommunityDetail, CycleView, MyWeekView, WeekView } from "@kinextion/shared";
 
 import {
   TAB_BAR_CLEARANCE,
@@ -31,9 +31,17 @@ import {
   Txt,
 } from "../../components/ui";
 import { CommunityDiscover } from "../../components/CommunityDiscover";
+import { ConnectPicks } from "../../components/ConnectPicks";
+import {
+  FormingCommunity,
+  JoinWithInvite,
+  StartCommunityForm,
+  WaysIn,
+  WeekExplainer,
+} from "../../components/CommunityStart";
 import { NearbyDiscover } from "../../components/NearbyDiscover";
 import { useApi } from "../../hooks/useApi";
-import { color, radius, space, tint } from "../../theme";
+import { color, font, radius, space, tint } from "../../theme";
 
 const STAGE_LABEL: Record<CycleView["stage"], string> = {
   scheduled: "Opens soon",
@@ -105,6 +113,8 @@ export default function CommunityScreen() {
   const [note, setNote] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState("");
   const [pendingAdmissions, setPendingAdmissions] = useState(0);
+  const [forming, setForming] = useState<CommunityDetail[]>([]);
+  const [way, setWay] = useState<"start" | "join" | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -122,6 +132,10 @@ export default function CommunityScreen() {
     } finally {
       setLoading(false);
     }
+    api
+      .listMyCommunities()
+      .then((mine) => setForming(mine.filter((d) => d.community.status === "forming")))
+      .catch(() => setForming([]));
     api
       .listMyAdmissionSeats()
       .then((seats) => setPendingAdmissions(seats.length))
@@ -161,11 +175,20 @@ export default function CommunityScreen() {
           paddingBottom: TAB_BAR_CLEARANCE,
         }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         refreshControl={
           <RefreshControl refreshing={loading} onRefresh={load} tintColor={color.textFaint} />
         }
       >
-        <ScreenHeader title="Community" subtitle="Your people, one question a week." />
+        <ScreenHeader title="Connect" subtitle="Your people, and the world around your goals." />
+
+        {/* With no week running, the city opens the page. */}
+        {!loading && !current?.cycles.length ? (
+          <View style={{ marginBottom: space.section }}>
+            <NearbyDiscover />
+          </View>
+        ) : null}
 
         {pendingAdmissions > 0 ? (
           <PressCard
@@ -192,16 +215,56 @@ export default function CommunityScreen() {
           </>
         ) : null}
 
-        {!loading && (!week || current?.cycles.length === 0) ? (
-          <EmptyState
-            icon="people-outline"
-            title={week ? "No community yet" : "Can't reach your communities"}
-            body={
-              week
-                ? "Communities start with people who already know each other. Six of them have to agree it's real before it exists."
-                : "Pull to try again."
-            }
-          />
+        {!loading && !week ? (
+          <EmptyState icon="cloud-offline-outline" title="Can't reach your communities" body="Pull to try again." />
+        ) : null}
+
+        {forming.length > 0 ? (
+          <>
+            <SectionTitle accent={color.teal}>You're founding</SectionTitle>
+            {forming.map((d, i) => (
+              <FormingCommunity key={d.community.id} detail={d} last={i === forming.length - 1} />
+            ))}
+          </>
+        ) : null}
+
+        {!loading && week && current?.cycles.length === 0 ? (
+          <Animated.View entering={FadeInDown.duration(320)}>
+            <Txt variant="title" style={{ fontFamily: font.serif, marginTop: forming.length ? space.xxl : space.sm }}>
+              {forming.length
+                ? "Once it's real, this is your week."
+                : "Six or more people who know you. One question a week, answered out loud."}
+            </Txt>
+            <View style={{ marginTop: space.xl }}>
+              {way === "start" ? (
+                <StartCommunityForm
+                  onCancel={() => setWay(null)}
+                  onCreated={(d) => {
+                    setWay(null);
+                    setForming((f) => [d, ...f]);
+                    setNote(`${d.community.name} is started. Invite the people you want in it.`);
+                  }}
+                />
+              ) : way === "join" ? (
+                <JoinWithInvite
+                  onCancel={() => setWay(null)}
+                  onJoined={() => {
+                    setWay(null);
+                    void load();
+                  }}
+                />
+              ) : (
+                <WaysIn onStart={() => setWay("start")} onJoin={() => setWay("join")} />
+              )}
+            </View>
+            {note ? (
+              <View style={{ marginTop: space.lg }}>
+                <Label c={color.teal}>{note}</Label>
+              </View>
+            ) : null}
+            <SectionTitle>How a week works</SectionTitle>
+            <WeekExplainer />
+          </Animated.View>
         ) : null}
 
         {current && current.cycles.length > 0 ? (
@@ -428,9 +491,13 @@ export default function CommunityScreen() {
             ) : null}
           </>
         ) : null}
-
+        {current?.cycles.length ? (
+          <View style={{ marginTop: space.section }}>
+            <NearbyDiscover />
+          </View>
+        ) : null}
         <CommunityDiscover />
-        <NearbyDiscover />
+        <ConnectPicks />
       </ScrollView>
     </SafeAreaView>
   );

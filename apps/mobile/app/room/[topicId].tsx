@@ -207,7 +207,11 @@ export default function RoomScreen() {
               room.responses.map((item) => (
                 <PressCard
                   key={item.id}
-                  onPress={() => router.push(`/room/response/${item.id}` as never)}
+                  onPress={() =>
+                    router.push(
+                      `/room/response/${item.id}${item.speaker.displayName ? `?name=${encodeURIComponent(item.speaker.displayName)}` : ""}` as never
+                    )
+                  }
                   style={{ marginBottom: space.sm }}
                 >
                   <View

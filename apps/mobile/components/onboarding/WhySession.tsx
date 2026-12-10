@@ -13,24 +13,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeInDown, FadeInUp, LinearTransition } from "react-native-reanimated";
-import type { SessionTurn } from "@kinextion/shared";
+import { kairoHello, sessionContext, type SessionTurn } from "@kinextion/shared";
 
 import { Button, Txt } from "../ui";
 import { useApi } from "../../hooks/useApi";
+import { markMet } from "../../lib/guides-met";
 import { color, font, guideColor, space, tint, type } from "../../theme";
-import { AnswerDock, GuideName, LiveOrb, useGuideVoice, type StagePhase } from "./voice-stage";
+import { AnswerDock, GuideLine, GuideName, LiveOrb, useGuideVoice, useKeyboardUp, type StagePhase } from "./voice-stage";
 
 const ACCENT = guideColor.kairo;
 
 /** If the connection drops, the conversation keeps going rather than stopping dead. */
 const OFFLINE_QUESTIONS = [
-  "Plans slip for everyone. When yours does, we'll remind you what this is really for, in your words. So, if this got better, what would actually change for you?",
-  "And who's that for, really?",
-  "When did that start to matter so much?",
+  "I'm here to make sure the underneath doesn't get skipped. Say you weren't sleeping. I'd want to understand what's on your mind when the lights go out. Althea would look at how cool your room is and how you're lying. Same problem, both halves.\n\nIf this got better, what would be different?",
+  "Who else would notice?",
+  "When did it start to matter this much?",
 ];
 
 export interface WhyOutcome {
   ladder: string[];
+  /** Their own answers, for Althea. */
+  said?: string[];
   coreWhy?: string;
   concern?: boolean;
 }
@@ -51,7 +54,9 @@ export function WhySession({
   onDone: (outcome: WhyOutcome) => void;
 }) {
   const api = useApi();
-  const [line, setLine] = useState("");
+  // Said at once, while Kairo thinks about their goal.
+  const [hello] = useState(() => kairoHello(name));
+  const [line, setLine] = useState(hello);
   const [thinking, setThinking] = useState(true);
   const [ladder, setLadder] = useState<string[]>([area]);
   const [finished, setFinished] = useState(false);
@@ -63,30 +68,35 @@ export function WhySession({
   const talking = useRef(false);
   const sendRef = useRef<(text: string) => void>(() => {});
 
-  const { listener, speak, hush, speaking, canListen } = useGuideVoice("kairo", (text) => sendRef.current(text));
+  const { listener, speak, speakOn, hush, speaking, canListen } = useGuideVoice("kairo", (text) => sendRef.current(text));
 
   const land = useCallback(
     (say: string, opts: { done?: boolean }) => {
-      setLine(say);
+      const first = turns.current.length === 0;
+      const said = first ? `${hello}\n\n${say}` : say;
+      setLine(said);
       setThinking(false);
-      turns.current.push({ role: "guide", text: say });
+      turns.current.push({ role: "guide", text: said });
       if (opts.done) setFinished(true);
-      speak(say, () => {
+      (first ? speakOn : speak)(say, () => {
         if (!opts.done && talking.current) void listener.start();
       });
     },
-    [speak, listener]
+    [hello, speak, speakOn, listener]
   );
 
   const ask = useCallback(async () => {
     setThinking(true);
     try {
-      const r = await api.whyTurn({ name, area, specifics, routine, obstacles, turns: turns.current });
+      const r = await api.whyTurn(sessionContext({ name, area, specifics, routine, obstacles, turns: turns.current }));
+      markMet("kairo");
       if (r.ladder) setLadder((l) => [...l, r.ladder as string]);
       if (r.concern) setConcern(true);
       if (r.coreWhy) setCoreWhy(r.coreWhy);
       land(r.say, { done: r.done });
-    } catch {
+    } catch (err) {
+      // Worth seeing in development: this once hid a request the API refused every time.
+      if (__DEV__) console.warn("[why session] using offline questions:", err);
       const asked = turns.current.filter((t) => t.role === "guide").length;
       const said = turns.current.filter((t) => t.role === "you");
       if (asked >= OFFLINE_QUESTIONS.length) {
@@ -99,6 +109,7 @@ export function WhySession({
   }, [api, area, land, name, obstacles, routine, specifics]);
 
   useEffect(() => {
+    speak(hello, undefined, true);
     void ask();
     // Opens once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -130,10 +141,13 @@ export function WhySession({
 
   const phase: StagePhase = listener.state === "listening" ? "listening" : thinking || listener.state === "transcribing" ? "thinking" : speaking ? "speaking" : "idle";
 
+  const keyboardUp = useKeyboardUp();
+  const introducing = line.startsWith(hello);
+
   const finish = () => {
     hush();
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    onDone({ ladder, coreWhy: coreWhy?.trim() || undefined, concern });
+    onDone({ ladder, said: turns.current.filter((t) => t.role === "you").map((t) => t.text.trim().slice(0, 800)).filter(Boolean).slice(-6), coreWhy: coreWhy?.trim() || undefined, concern });
   };
 
   if (finished) {
@@ -194,18 +208,20 @@ export function WhySession({
         </Pressable>
       </View>
 
-      <LiveOrb phase={phase} volume={listener.volume} accent={ACCENT} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Kairo"} />
+      <LiveOrb phase={speaking ? "speaking" : phase} volume={listener.volume} accent={ACCENT} size={keyboardUp ? 40 : introducing ? 56 : 112} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Kairo"} />
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={introducing} keyboardShouldPersistTaps="handled">
         {line ? (
-          <Animated.View key={line} entering={FadeIn.duration(600)}>
-            <Txt variant="title" style={{ textAlign: "center" }} accessibilityRole="header">
-              {line}
-            </Txt>
+          <Animated.View key={introducing ? "hello" : line} entering={FadeIn.duration(600)}>
+            <GuideLine line={line} compact={keyboardUp} letter={introducing} />
           </Animated.View>
         ) : null}
-        <View style={{ flex: 1, minHeight: space.xl }} />
-        <Ladder rungs={ladder} />
+        {keyboardUp || introducing ? null : (
+          <>
+            <View style={{ flex: 1, minHeight: space.xl }} />
+            <Ladder rungs={ladder} />
+          </>
+        )}
       </ScrollView>
 
       <AnswerDock phase={phase} canListen={canListen} partial={listener.partial} error={listener.error} onSend={typed} placeholder="Say it however it comes out" />

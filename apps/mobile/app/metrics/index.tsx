@@ -257,7 +257,7 @@ export default function MetricsScreen() {
             <EmptyState
               icon="watch-outline"
               title="Nothing connected yet"
-              body="Connect Strava, Whoop, Oura or a calendar in Profile and their readings show up here."
+              body="Connect a calendar or your phone's health data on your You page and their readings show up here."
               accent={color.teal}
             />
             <Button
@@ -271,7 +271,7 @@ export default function MetricsScreen() {
           <EmptyState
             icon="hourglass-outline"
             title="Connected, but nothing synced yet"
-            body="Hit sync on a provider in Profile, or give it a day — most providers only publish yesterday's numbers."
+            body="Hit sync on a provider on your You page, or give it a day — most providers only publish yesterday's numbers."
             accent={color.teal}
           />
         ) : (
@@ -281,7 +281,7 @@ export default function MetricsScreen() {
                 <Txt variant="bodyStrong">These are sample numbers</Txt>
                 <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
                   Nothing is connected yet, so you&apos;re seeing made-up data to try the screen with. Connect a
-                  source in Profile and your own readings replace it.
+                  source on your You page and your own readings replace it.
                 </Txt>
               </Card>
             ) : null}

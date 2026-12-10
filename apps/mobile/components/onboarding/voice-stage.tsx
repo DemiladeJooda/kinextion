@@ -4,11 +4,12 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Keyboard, Platform, Pressable, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, {
   Easing,
+  FadeIn,
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
@@ -17,15 +18,38 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import type { Persona } from "@kinextion/shared";
+import { createSentenceSplitter, type Persona } from "@kinextion/shared";
 
 import { Txt } from "../ui";
+import { ListenError } from "../ListenError";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../lib/auth";
 import { createSpeaker, useListener, voiceSupported, type Speaker } from "../../lib/voice";
 import { color, radius, space, tint, type } from "../../theme";
 
 export type StagePhase = "idle" | "listening" | "thinking" | "speaking";
+
+/**
+ * True while the keyboard is up. The orb makes room then, so the question
+ * stays readable while it's being answered.
+ */
+export function useKeyboardUp() {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const subs = [
+      Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setUp(true)),
+      Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setUp(false)),
+    ];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+  return up;
+}
+
+function sentences(text: string): string[] {
+  const splitter = createSentenceSplitter();
+  return [...splitter.push(text), ...splitter.flush()];
+}
 
 export function useGuideVoice(persona: Persona, onHeard: (text: string) => void) {
   const api = useApi();
@@ -45,9 +69,17 @@ export function useGuideVoice(persona: Persona, onHeard: (text: string) => void)
     });
   }, []);
 
+  const idle = useRef<(() => void) | undefined>(undefined);
+
+  /**
+   * Says something, a sentence at a time: the hosted voice takes 600 characters
+   * at once, and an introduction is longer than that. With `more`, the speaker
+   * stays open for `speakOn` to carry on from where this ends.
+   */
   const speak = useCallback(
-    (text: string, onDone?: () => void) => {
+    (text: string, onDone?: () => void, more = false) => {
       speaker.current?.stop();
+      idle.current = onDone;
       void voice.current.then((v) => {
         const next = createSpeaker({
           persona,
@@ -56,16 +88,24 @@ export function useGuideVoice(persona: Persona, onHeard: (text: string) => void)
           onSpeaking: setSpeaking,
           onIdle: () => {
             setSpeaking(false);
-            onDone?.();
+            idle.current?.();
           },
         });
         speaker.current = next;
-        next.say(text);
-        next.end();
+        sentences(text).forEach((s) => next.say(s));
+        if (!more) next.end();
       });
     },
     [persona, getToken]
   );
+
+  const speakOn = useCallback((text: string, onDone?: () => void) => {
+    void voice.current.then(() => {
+      idle.current = onDone;
+      sentences(text).forEach((s) => speaker.current?.say(s));
+      speaker.current?.end();
+    });
+  }, []);
 
   const hush = useCallback(() => {
     speaker.current?.stop();
@@ -75,7 +115,7 @@ export function useGuideVoice(persona: Persona, onHeard: (text: string) => void)
 
   useEffect(() => () => speaker.current?.stop(), []);
 
-  return { listener, speak, hush, speaking, canListen };
+  return { listener, speak, speakOn, hush, speaking, canListen };
 }
 
 /** The guide's name, with their colour as a small dot: the only place it appears. */
@@ -173,6 +213,37 @@ export function LiveOrb({
   );
 }
 
+/**
+ * What the guide just said. An introduction comes in paragraphs and reads like
+ * a letter; a single turn is set large and centred. While the keyboard is up
+ * only the last paragraph stays, because that's the question being answered.
+ */
+export function GuideLine({ line, compact, small = false, letter = false }: { line: string; compact: boolean; small?: boolean; letter?: boolean }) {
+  const paragraphs = line.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  if ((paragraphs.length < 2 && !letter) || compact) {
+    const text = paragraphs[paragraphs.length - 1] ?? "";
+    return (
+      <Txt variant={compact || small || text.length > 170 ? "heading" : "title"} style={{ textAlign: "center", fontWeight: small ? "500" : undefined }} accessibilityRole="header">
+        {text}
+      </Txt>
+    );
+  }
+  return (
+    <View style={{ gap: space.md }}>
+      {paragraphs.map((p, i) => {
+        const question = i > 0 && i === paragraphs.length - 1;
+        return (
+          <Animated.View key={i} entering={FadeIn.duration(600)}>
+            <Txt variant={question ? "heading" : "body"} c={question ? color.text : color.textMuted}>
+              {p}
+            </Txt>
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Words as you say them, the hint, and the way to type instead. */
 export function AnswerDock({
   phase,
@@ -207,11 +278,9 @@ export function AnswerDock({
     phase === "listening" ? "Listening. Tap the circle when you're done." : phase === "thinking" ? "Thinking" : phase === "speaking" ? "Tap the circle to cut in" : "Tap the circle and just talk";
 
   return (
-    <View style={{ gap: space.sm, minHeight: 92 }}>
+    <View style={{ gap: space.sm, minHeight: 92, paddingTop: space.md }}>
       {error ? (
-        <Txt variant="small" c={color.red} style={{ textAlign: "center" }}>
-          {error}
-        </Txt>
+        <ListenError error={error} />
       ) : partial ? (
         <Txt variant="body" c={color.text} style={{ textAlign: "center" }} numberOfLines={3}>
           {partial}

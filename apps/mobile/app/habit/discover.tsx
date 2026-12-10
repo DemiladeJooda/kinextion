@@ -15,8 +15,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   TextInput,
@@ -31,6 +29,7 @@ import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { draftToCreateInput, type HabitDraft } from "@kinextion/shared";
 
 import { BasisChips, HabitDraftCard } from "../../components/HabitDraftCard";
+import { KeyboardSpace } from "../../components/KeyboardSpace";
 import {
   Button,
   Card,
@@ -141,11 +140,7 @@ export default function DiscoverHabitsScreen() {
         }}
       />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 92 : 0}
-      >
+      <KeyboardSpace>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={{
@@ -283,7 +278,7 @@ export default function DiscoverHabitsScreen() {
             />
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSpace>
     </SafeAreaView>
   );
 }

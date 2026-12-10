@@ -61,6 +61,7 @@ import type {
   ReflectResult,
 } from "../services";
 import type { Category } from "../theme";
+import { markActivityLogged } from "./activity";
 
 export interface Habit {
   id: string;
@@ -161,6 +162,8 @@ interface AppState {
     period: "weekly" | "monthly" | "yearly";
   } | null;
   loading: boolean;
+  /** Their habits have arrived at least once, so an empty list really is empty. */
+  ready: boolean;
   error: string | null;
   /** Tap on a row: done if it isn't, cleared if it is. */
   toggleHabit: (id: string) => Promise<void>;
@@ -270,6 +273,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [score, setScore] = useState<number | null>(null);
   const [periodScore, setPeriodScore] = useState<AppState["periodScore"]>(null);
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const applyScore = useCallback(
@@ -305,6 +309,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         ]);
 
       setRemoteHabits(currentHabits);
+      setReady(true);
       // Coach-loop state is a nice-to-have; failing to load it must not
       // stop the day from loading.
       void api
@@ -339,8 +344,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isSignedIn) void refresh();
+    else setReady(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSignedIn]);
+
+  // Opened with no signal: keep trying quietly until the first load lands.
+  useEffect(() => {
+    if (!isSignedIn || ready || loading || !error) return;
+    const again = setTimeout(() => void refresh(), 5000);
+    return () => clearTimeout(again);
+  }, [isSignedIn, ready, loading, error, refresh]);
 
   const setHabitDay = useCallback<AppState["setHabitDay"]>(
     async (id, state, options = {}) => {
@@ -470,6 +483,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const logWorkout = useCallback(
     async (input: LogWorkoutInput) => {
       const result = await api.logWorkout(input);
+      void markActivityLogged();
       applyScore(result.score ?? (await api.getTodayScore()));
     },
     [api, applyScore],
@@ -711,6 +725,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       score,
       periodScore,
       loading,
+      ready,
       error,
       toggleHabit,
       addHabit,
@@ -739,6 +754,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       score,
       periodScore,
       loading,
+      ready,
       error,
       toggleHabit,
       addHabit,

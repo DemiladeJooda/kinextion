@@ -55,6 +55,6 @@ describe("who asks", () => {
   it("is Altheo for Body habits and Kairo otherwise", () => {
     expect(coachFor("physical")).toBe("altheo");
     expect(coachFor("emotional")).toBe("kairo");
-    expect(whatWouldItTake("Morning Walk")).toBe("What would it take to make morning walk easier tomorrow?");
+    expect(whatWouldItTake("Morning Walk")).toBe("What would it take to make “Morning Walk” easier tomorrow?");
   });
 });

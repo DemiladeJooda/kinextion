@@ -353,6 +353,10 @@ export interface CommunityStore {
 
   // ── People ─────────────────────────────────────────────────────
   displayNames(userIds: string[]): Promise<Map<string, string | null>>;
+  /** Everyone this person has blocked. */
+  blockedBy(userId: string): Promise<Set<string>>;
+  listBlocks(userId: string): Promise<{ userId: string; at: Date }[]>;
+  setBlock(blockerId: string, blockedId: string, blocked: boolean, at: Date): Promise<void>;
 
   // ── Cycles ─────────────────────────────────────────────────────
   listActiveCommunityIds(): Promise<string[]>;

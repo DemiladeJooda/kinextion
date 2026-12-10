@@ -55,6 +55,19 @@ export const color = {
   scrim: "rgba(8,7,6,0.72)",
 } as const;
 
+/**
+ * The brand at full strength, the same five colours as the website. For
+ * pictures only: map pins, video covers and a moment of celebration. Never for
+ * text, buttons or backgrounds you read on, which keep the quieter palette.
+ */
+export const brand = {
+  green: "#00C47A",
+  teal: "#0ABAB5",
+  purple: "#A855F7",
+  amber: "#F59E0B",
+  blue: "#3B82F6",
+} as const;
+
 /** The four wellness dimensions, matched to the website's signal categories. */
 export const categoryColor = {
   physical: color.green,

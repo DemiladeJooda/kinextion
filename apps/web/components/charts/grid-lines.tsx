@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement, SVGProps } from "react";
+import type { CSSProperties, ReactElement, SVGAttributes } from "react";
 
 /**
  * Grid rows / columns that render what `@visx/grid` 4.0.0 `GridRows` and
@@ -64,7 +64,7 @@ export function gridLinePositions<Value>(
 }
 
 type GridLineSvgProps = Omit<
-  SVGProps<SVGLineElement>,
+  SVGAttributes<SVGLineElement>,
   "x1" | "x2" | "y1" | "y2" | "ref" | "scale" | "offset" | "className"
 >;
 
@@ -121,7 +121,7 @@ function gridLine(
 ) {
   const rectilinear = x1 === x2 || y1 === y2;
   // An object, not JSX attributes, so the formatter can't re-sort them.
-  const props: SVGProps<SVGLineElement> = {
+  const props: SVGAttributes<SVGLineElement> = {
     x1,
     y1,
     x2,

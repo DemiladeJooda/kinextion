@@ -11,6 +11,8 @@
  */
 
 import {
+  OBJECTIONABLE_MESSAGE,
+  isObjectionable,
   seededOrder,
   type CommentInput,
   type CommentView,
@@ -48,8 +50,9 @@ function requireOpenForWriting(access: RoomAccess) {
 
 export async function getRoom(deps: CommunityDeps, userId: string, topicId: string): Promise<RoomView> {
   const access = await requireRoomAccess(deps, userId, topicId);
-  const inCircle = await deps.store.listCircleResponses(access.circleId);
-  const others = inCircle.filter((r) => r.userId !== userId);
+  const [inCircle, blocked] = await Promise.all([deps.store.listCircleResponses(access.circleId), deps.store.blockedBy(userId)]);
+  // Someone you've blocked isn't in your room, as far as you can tell.
+  const others = inCircle.filter((r) => r.userId !== userId && !blocked.has(r.userId));
   const ordered = seededOrder(others, `${userId}:${topicId}`);
 
   const ids = ordered.map((r) => r.id);
@@ -108,7 +111,8 @@ export async function reactToResponse(
 
 export async function listComments(deps: CommunityDeps, userId: string, responseId: string): Promise<CommentView[]> {
   await requireAudibleResponse(deps, userId, responseId);
-  const comments = await deps.store.listComments(responseId);
+  const [all, blocked] = await Promise.all([deps.store.listComments(responseId), deps.store.blockedBy(userId)]);
+  const comments = all.filter((c) => !blocked.has(c.userId));
   const [names, likes] = await Promise.all([
     deps.store.displayNames([...new Set(comments.map((c) => c.userId))]),
     deps.store.commentLikes(
@@ -138,6 +142,7 @@ export async function addComment(
 ): Promise<CommentView> {
   const { access } = await requireAudibleResponse(deps, userId, responseId);
   requireOpenForWriting(access);
+  if (isObjectionable(input.body)) throw new CommunityError(422, "COMMENT_FILTERED", OBJECTIONABLE_MESSAGE);
 
   if (input.parentId) {
     const parent = await deps.store.findComment(input.parentId);
@@ -197,20 +202,39 @@ export async function deleteComment(deps: CommunityDeps, userId: string, comment
 }
 
 /**
- * Report a response or comment. Always recorded for a person to review; a
- * report never hides or removes anything on its own.
+ * The response a report or block is about: one the caller can hear in their
+ * room, or one its speaker made public on Discover.
+ */
+async function requireReportableResponse(deps: CommunityDeps, userId: string, responseId: string): Promise<RoomResponseRecord> {
+  try {
+    return (await requireAudibleResponse(deps, userId, responseId)).response;
+  } catch (err) {
+    const response = await deps.store.findResponse(responseId);
+    if (response?.publishedAt && response.status === "submitted") return response;
+    throw err;
+  }
+}
+
+/** Whose words these are, for a report or a block. */
+async function authorOf(deps: CommunityDeps, userId: string, target: { responseId: string } | { commentId: string }): Promise<string> {
+  if ("commentId" in target) return (await requireAudibleComment(deps, userId, target.commentId)).comment.userId;
+  return (await requireReportableResponse(deps, userId, target.responseId)).userId;
+}
+
+/**
+ * Report a response or comment. Always recorded for a person on the team to
+ * review (GET /api/admin/reports); a report never hides or removes anything
+ * for anyone else on its own. With `block`, the author is blocked for the
+ * reporter in the same step, so they don't have to see it again while the
+ * report is looked at.
  */
 export async function reportContent(
   deps: CommunityDeps,
   userId: string,
   target: { responseId: string } | { commentId: string },
   input: ReportInput
-): Promise<{ recorded: true }> {
-  if ("commentId" in target) {
-    await requireAudibleComment(deps, userId, target.commentId);
-  } else {
-    await requireAudibleResponse(deps, userId, target.responseId);
-  }
+): Promise<{ recorded: true; blocked: boolean }> {
+  const author = await authorOf(deps, userId, target);
   await deps.store.createReport({
     reporterId: userId,
     responseId: "responseId" in target ? target.responseId : null,
@@ -219,5 +243,34 @@ export async function reportContent(
     note: input.note ?? null,
     at: deps.clock.now(),
   });
-  return { recorded: true };
+  const block = Boolean(input.block) && author !== userId;
+  if (block) await deps.store.setBlock(userId, author, true, deps.clock.now());
+  return { recorded: true, blocked: block };
+}
+
+/**
+ * Block whoever said this. Their responses and comments disappear for you
+ * everywhere in the community; they aren't told.
+ */
+export async function blockAuthor(
+  deps: CommunityDeps,
+  userId: string,
+  target: { responseId: string } | { commentId: string }
+): Promise<{ blocked: true }> {
+  const author = await authorOf(deps, userId, target);
+  if (author === userId) throw new CommunityError(409, "BLOCK_SELF", "That's you.");
+  await deps.store.setBlock(userId, author, true, deps.clock.now());
+  return { blocked: true };
+}
+
+/** The people you've blocked, by the name they use, so you can unblock them. */
+export async function listBlocks(deps: CommunityDeps, userId: string): Promise<{ userId: string; displayName: string | null; since: string }[]> {
+  const blocks = await deps.store.listBlocks(userId);
+  const names = await deps.store.displayNames(blocks.map((b) => b.userId));
+  return blocks.map((b) => ({ userId: b.userId, displayName: names.get(b.userId) ?? null, since: b.at.toISOString() }));
+}
+
+export async function unblock(deps: CommunityDeps, userId: string, blockedId: string): Promise<{ blocked: false }> {
+  await deps.store.setBlock(userId, blockedId, false, deps.clock.now());
+  return { blocked: false };
 }

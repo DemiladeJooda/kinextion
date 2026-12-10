@@ -12,6 +12,7 @@
  */
 
 import { prisma } from "@kinextion/database";
+import { aiAllowedProviders } from "./ai-data.js";
 
 /** Long enough to show a typical week, short enough to be about now. */
 const LOOKBACK_DAYS = 30;
@@ -132,7 +133,7 @@ export async function lifeSignalsFor(userId: string): Promise<string[]> {
 
   const [metrics, workouts] = await Promise.all([
     prisma.wearableMetric.findMany({
-      where: { userId, date: { gte: since } },
+      where: { userId, date: { gte: since }, provider: aiAllowedProviders },
       select: { metricType: true, value: true, provider: true },
     }),
     prisma.workoutLog.findMany({

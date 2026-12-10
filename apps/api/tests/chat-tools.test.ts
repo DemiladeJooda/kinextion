@@ -111,7 +111,7 @@ vi.mock("@kinextion/database", () => ({
 }));
 vi.mock("../src/modules/habits/polish.js", () => ({ schedulePolish: () => {} }));
 
-const { runChatTool, undoChatAction } = await import("../src/modules/ai/chat-tools.js");
+const { LISTEN_NOTE, runChatTool, undoChatAction } = await import("../src/modules/ai/chat-tools.js");
 
 const log = { info: () => {}, warn: () => {}, error: () => {} } as never;
 const TZ = "America/Chicago";
@@ -268,6 +268,17 @@ describe("save_check_in, promise_tomorrow and remember", () => {
     expect(out.action).toMatchObject({ kind: "away_started", title: "Away, back Fri, Oct 30", undo: { kind: "end_away" } });
     expect(await undoChatAction("u1", TZ, out.action!.undo!, log)).toBe(true);
     expect(db.habits[0].status).toBe("building");
+  });
+
+  it("offers a listen once, only for a topic that exists, and never twice", async () => {
+    const c = ctx();
+    const out = await runChatTool("offer_connect", { topic: "running", reason: "For the first ten minutes" }, c);
+    expect(out.action).toMatchObject({ kind: "connect_offer", connectTopic: "running", detail: "For the first ten minutes" });
+    // The transcript note is how the route knows it's had today's.
+    expect(out.action!.title.startsWith(LISTEN_NOTE)).toBe(true);
+    expect((await runChatTool("offer_connect", { topic: "running" }, c)).isError).toBe(true);
+    expect((await runChatTool("offer_connect", { topic: "running" }, { ...ctx(), listenOffered: true })).action).toBeUndefined();
+    expect((await runChatTool("offer_connect", { topic: "gambling" }, ctx())).isError).toBe(true);
   });
 
   it("rejects an unknown tool", async () => {

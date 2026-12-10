@@ -11,13 +11,14 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
 import { useAuth } from "../../lib/auth";
 import { Ionicons } from "@expo/vector-icons";
 
-import {
+import {
+
   Button,
   Card,
   Label,
@@ -30,6 +31,8 @@ import type { DataSummary } from "../../services";
 import { color, radius, space, tint } from "../../theme";
 import { downloadMyData } from "../../lib/export";
 import { DEMO_MODE } from "../../lib/demo/session";
+import { setUsageStatsOn, usageStatsOn } from "../../lib/usage-stats";
+import { LINKS, openPage } from "../../lib/links";
 
 /** Only protections that exist in the code today. */
 const PROTECTIONS = [
@@ -41,7 +44,7 @@ const PROTECTIONS = [
   {
     icon: "lock-closed-outline" as const,
     title: "Connected accounts are encrypted",
-    body: "Tokens for Strava, Whoop, Oura and your calendar are encrypted with AES-256-GCM before they're stored.",
+    body: "Tokens for any account you connect, like your calendar, are encrypted with AES-256-GCM before they're stored.",
   },
   {
     icon: "calendar-outline" as const,
@@ -56,7 +59,7 @@ const PROTECTIONS = [
   {
     icon: "videocam-off-outline" as const,
     title: "Camera frames aren't kept",
-    body: "Smart Referee, Form Control and Environment Design read frames to answer and don't retain them.",
+    body: "Live pose and Form Control follow your movement on this phone. Form Control's closer look, Referee and Your space send single pictures to Claude to answer you. We don't keep them.",
   },
 ];
 
@@ -78,6 +81,11 @@ export default function PrivacyScreen() {
   const router = useRouter();
   const { signOut, getToken } = useAuth();
   const [exporting, setExporting] = useState(false);
+
+  const [stats, setStats] = useState<boolean | null>(null);
+  useEffect(() => {
+    void usageStatsOn().then(setStats);
+  }, []);
 
   const [summary, setSummary] = useState<DataSummary | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -270,6 +278,68 @@ export default function PrivacyScreen() {
               </View>
             </Card>
           ))}
+        </View>
+
+        {/* ── Usage stats ──────────────────────────────────────────── */}
+        <Card style={{ marginTop: space.xxl }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">Share usage stats</Txt>
+              <Txt variant="small" c={color.textMuted} style={{ marginTop: 3 }}>
+                When you open Kinextion, for how long, and which screens. It helps us see what works and plan for more people.
+                Never what you write or say, never sold, and never sent to an analytics company. Deleted after six months, or
+                with your account.
+              </Txt>
+            </View>
+            <Switch
+              value={stats ?? false}
+              disabled={stats === null || DEMO_MODE}
+              onValueChange={(on) => {
+                setStats(on);
+                void setUsageStatsOn(on);
+              }}
+              trackColor={{ true: color.green, false: color.surfaceAlt }}
+              accessibilityLabel="Share usage stats"
+            />
+          </View>
+        </Card>
+
+        <PressCard onPress={() => router.push("/settings/blocked" as never)} style={{ marginTop: space.md, padding: space.lg }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+            <Ionicons name="hand-left-outline" size={18} color={color.textMuted} />
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">Blocked people</Txt>
+              <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
+                See who you&apos;ve blocked in the community, or unblock them.
+              </Txt>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={color.textFaint} />
+          </View>
+        </PressCard>
+
+        {/* ── Policies ─────────────────────────────────────────────── */}
+        <View style={{ marginTop: space.xxl, marginBottom: space.md }}>
+          <Label>Policies</Label>
+        </View>
+        <View style={{ gap: space.sm }}>
+          <PressCard onPress={() => openPage(LINKS.privacy)} style={{ padding: space.lg }} accessibilityLabel="Privacy policy, opens in a browser">
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+              <Ionicons name="document-text-outline" size={18} color={color.textMuted} />
+              <Txt variant="bodyStrong" style={{ flex: 1 }}>
+                Privacy policy
+              </Txt>
+              <Ionicons name="open-outline" size={16} color={color.textFaint} />
+            </View>
+          </PressCard>
+          <PressCard onPress={() => openPage(LINKS.terms)} style={{ padding: space.lg }} accessibilityLabel="Terms of use, opens in a browser">
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+              <Ionicons name="reader-outline" size={18} color={color.textMuted} />
+              <Txt variant="bodyStrong" style={{ flex: 1 }}>
+                Terms of use
+              </Txt>
+              <Ionicons name="open-outline" size={16} color={color.textFaint} />
+            </View>
+          </PressCard>
         </View>
 
         {/* ── Getting rid of it ────────────────────────────────────── */}

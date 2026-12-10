@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { ADMISSION_VERDICTS } from "./admission.js";
+import { OBJECTIONABLE_MESSAGE, isObjectionable } from "./filter.js";
+
+const clean = (v: string) => !isObjectionable(v);
 
 // ─── Founding ────────────────────────────────────────────────────
 
 export const createCommunitySchema = z.object({
-  name: z.string().trim().min(2, "Give the community a name").max(60),
-  description: z.string().trim().max(280).optional(),
+  name: z.string().trim().min(2, "Give the community a name").max(60).refine(clean, OBJECTIONABLE_MESSAGE),
+  description: z.string().trim().max(280).refine(clean, OBJECTIONABLE_MESSAGE).optional(),
 });
 
 export type CreateCommunityInput = z.infer<typeof createCommunitySchema>;
@@ -121,6 +124,8 @@ export const REPORT_REASONS = [
 export const reportSchema = z.object({
   reason: z.enum(REPORT_REASONS),
   note: z.string().trim().max(500).optional(),
+  /** Block the author for the reporter at the same time. */
+  block: z.boolean().optional(),
 });
 
 export type ReportInput = z.infer<typeof reportSchema>;

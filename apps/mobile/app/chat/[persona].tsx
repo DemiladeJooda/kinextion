@@ -8,25 +8,30 @@
  * appears once, as the dot by their name; nothing else is tinted by it.
  */
 
+import { reportGuideReply } from "../../lib/report";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, View } from "react-native";
+import { FlatList, Pressable, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../../lib/auth";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
-import { GUIDES, getGreeting, resolveGuideId, DEFAULT_GUIDE } from "@kinextion/ai-core";
+import { GUIDES, getGreeting, getIntroduction, resolveGuideId, DEFAULT_GUIDE } from "@kinextion/ai-core";
 import { createSentenceSplitter } from "@kinextion/shared";
 import * as SecureStore from "expo-secure-store";
 
 import { ChatError, streamChat, type ChatAction, type ChatTurn } from "../../lib/api";
 import { useApi } from "../../hooks/useApi";
 import { useAppState } from "../../lib/store";
+import { KeyboardSpace } from "../../components/KeyboardSpace";
 import { Divider, TextLink, Txt, TypingDots } from "../../components/ui";
+import { ConnectOffer } from "../../components/ConnectOffer";
 import { VoiceDock, type VoiceState } from "../../components/VoiceDock";
+import { hasMet, markMet } from "../../lib/guides-met";
 import { createSpeaker, useListener, voiceSupported, type Speaker } from "../../lib/voice";
 import { color, guideColor, radius, space, type } from "../../theme";
+import { markActivityLogged } from "../../lib/activity";
 
 interface Message {
   id: string;
@@ -118,9 +123,19 @@ export default function ChatScreen() {
       let saved: string | null = null;
       let canHear = voiceSupported;
       try {
-        const [m, s] = await Promise.all([SecureStore.getItemAsync(MODE_KEY), SecureStore.getItemAsync(SPEAK_KEY)]);
+        const [m, s, met] = await Promise.all([SecureStore.getItemAsync(MODE_KEY), SecureStore.getItemAsync(SPEAK_KEY), hasMet(guideId)]);
         saved = m;
         if (s === "off") setSpeakAloud(false);
+        // The first time they open this guide, the guide says hi and who they are.
+        // Set before voiceReady, so a voice greeting says the introduction too.
+        if (!met) {
+          setMessages((ms) =>
+            ms.length === 1 && ms[0].id === "greeting"
+              ? [{ ...ms[0], content: intro === "build" ? `Hi, I'm ${guide.name}, one of your two guides. ${ms[0].content}` : getIntroduction(guideId) }]
+              : ms
+          );
+          markMet(guideId);
+        }
       } catch {
         // first run, or storage unavailable: keep the defaults
       }
@@ -236,6 +251,7 @@ export default function ChatScreen() {
             }
           },
           onAction: (action) => {
+            if (action.kind === "workout_logged") void markActivityLogged();
             acted = true;
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             setMessages((prev) =>
@@ -418,11 +434,7 @@ export default function ChatScreen() {
         }}
       />
       <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: color.bg }}>
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          keyboardVerticalOffset={Platform.OS === "ios" ? 92 : 0}
-        >
+        <KeyboardSpace>
           <FlatList
             ref={listRef}
             data={messages}
@@ -437,6 +449,11 @@ export default function ChatScreen() {
                 streaming={sending && index === messages.length - 1 && !item.content}
                 onRetry={item.error ? retry : undefined}
                 onUndo={(a) => undo(item.id, a)}
+                onReport={
+                  item.role === "assistant" && item.content && !item.error
+                    ? () => void reportGuideReply((reason) => api.reportGuideReply({ persona: guideId, reply: item.content, reason }))
+                    : undefined
+                }
               />
             )}
             ListFooterComponent={
@@ -493,7 +510,7 @@ export default function ChatScreen() {
               placeholder={guideId === "altheo" ? "Ask about training, sleep, or today's plan" : "Say what's actually on your mind"}
             />
           )}
-        </KeyboardAvoidingView>
+        </KeyboardSpace>
       </SafeAreaView>
     </>
   );
@@ -523,6 +540,7 @@ function MessageView({
   streaming,
   onRetry,
   onUndo,
+  onReport,
 }: {
   message: Message;
   /** The greeting: set in the serif, like the first line of a letter. */
@@ -530,6 +548,8 @@ function MessageView({
   streaming: boolean;
   onRetry?: () => void;
   onUndo: (action: ShownAction) => void;
+  /** Press and hold a reply to report it. */
+  onReport?: () => void;
 }) {
   if (message.role === "user") {
     return (
@@ -562,9 +582,18 @@ function MessageView({
           {message.content}
         </Txt>
       ) : (
-        <Txt variant="body" c={message.error ? color.textMuted : color.text} style={{ fontSize: 17, lineHeight: 26 }}>
-          {renderInline(message.content)}
-        </Txt>
+        <Pressable
+          onLongPress={onReport}
+          delayLongPress={400}
+          disabled={!onReport}
+          accessibilityHint={onReport ? "Press and hold to report this reply" : undefined}
+          accessibilityActions={onReport ? [{ name: "report", label: "Report this reply" }] : undefined}
+          onAccessibilityAction={(e) => e.nativeEvent.actionName === "report" && onReport?.()}
+        >
+          <Txt variant="body" c={message.error ? color.textMuted : color.text} style={{ fontSize: 17, lineHeight: 26 }}>
+            {renderInline(message.content)}
+          </Txt>
+        </Pressable>
       )}
 
       {message.actions?.length ? (
@@ -591,6 +620,9 @@ function MessageView({
  * because green means done.
  */
 function ActionLine({ action, onUndo }: { action: ShownAction; onUndo: () => void }) {
+  if (action.kind === "connect_offer" && action.connectTopic) {
+    return <ConnectOffer topicId={action.connectTopic} reason={action.detail} />;
+  }
   return (
     <Animated.View entering={FadeIn.duration(240)}>
       <Divider />

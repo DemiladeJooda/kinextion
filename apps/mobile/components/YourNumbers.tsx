@@ -1,28 +1,21 @@
 /**
- * "What we're noticing": what your numbers mean, said in sentences, with a
- * guide to ask about each one.
+ * "What we're noticing": what your numbers mean, one picture at a time, with
+ * a guide to ask about each.
  *
- * Every connected source feeds the same readings (Oura, WHOOP, Strava, Apple
- * Health, Health Connect), plus what the user logs themselves: workouts and
- * mood. On Today they're not a wall of tiles. A dashboard of figures asks you
- * to do the interpreting, which is the job people hoped the app would do.
- * So Today leads with observations (week-on-week changes worked out here by
- * weekInsights, and the server's longer-range patterns), each one tap from
- * asking the guide it belongs to what to do about it. Up to three figures sit
- * underneath as evidence. The full set lives behind "All your data".
+ * Every connected source feeds the same readings, plus what the user logs
+ * themselves: workouts and mood. On Today they're not a wall of tiles. A
+ * dashboard of figures asks you to do the interpreting, which is the job
+ * people hoped the app would do. So each observation gets a sentence and a
+ * picture drawn from their own days (components/noticing), and the full set
+ * lives behind "All your data".
  */
 
-
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { GUIDES, type GuideId } from "@kinextion/ai-core";
+import { useFocusEffect } from "expo-router";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
-  METRIC_META,
-  MIN_WEEK_READINGS,
   addDays,
-  formatMinutes,
   localDateKey,
   summarizeWeeks,
   weekInsights,
@@ -32,44 +25,11 @@ import {
 
 import { Label, Row, TextLink, Txt } from "./ui";
 import { askHref } from "./GuideBrief";
+import { Reel, type Noticing } from "./noticing/Reel";
+import { buildNoticings, dayLetters } from "./noticing/build";
 import { useApi } from "../hooks/useApi";
 import { sampleHealth, showsSampleHealth } from "../lib/sample-health";
-import { color, guideColor, space } from "../theme";
-
-type Icon = keyof typeof Ionicons.glyphMap;
-
-const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
-
-/** The tiles in the order shown, each with how its figure reads. */
-const TILES: {
-  key: string;
-  label: string;
-  icon: Icon;
-  accent: string;
-  per: string;
-  format: (v: number, pair?: number) => string;
-  pairWith?: string;
-}[] = [
-  { key: "resting_heart_rate", label: "Resting heart rate", icon: "heart", accent: color.red, per: "avg", format: (v) => `${Math.round(v)} bpm` },
-  {
-    key: "blood_pressure_systolic",
-    label: "Blood pressure",
-    icon: "pulse",
-    accent: color.pink,
-    per: "avg",
-    pairWith: "blood_pressure_diastolic",
-    format: (v, d) => `${Math.round(v)}/${Math.round(d ?? 0)}`,
-  },
-  { key: "steps", label: "Steps", icon: "footsteps", accent: color.green, per: "a day", format: (v) => thousands(v) },
-  { key: "sleep_duration", label: "Sleep", icon: "moon", accent: color.blue, per: "a night", format: (v) => formatMinutes(v) },
-  { key: "hrv", label: "HRV", icon: "analytics", accent: color.purple, per: "avg", format: (v) => `${Math.round(v)} ms` },
-  { key: "readiness", label: "Readiness", icon: "battery-charging", accent: color.teal, per: "avg", format: (v) => `${Math.round(v)}` },
-  { key: "recovery", label: "Recovery", icon: "battery-charging", accent: color.teal, per: "avg", format: (v) => `${Math.round(v)}%` },
-  { key: "sleep_score", label: "Sleep score", icon: "bed", accent: color.blue, per: "avg", format: (v) => `${Math.round(v)}` },
-  { key: "active_calories", label: "Active calories", icon: "flame", accent: color.amber, per: "a day", format: (v) => thousands(v) },
-  { key: "weight", label: "Weight", icon: "body", accent: color.textMuted, per: "avg", format: (v) => `${v.toFixed(1)} kg` },
-  { key: "mood", label: "Mood", icon: "happy", accent: color.pink, per: "avg", format: (v) => `${v.toFixed(1)}/10` },
-];
+import { color, space } from "../theme";
 
 /** What connecting a source would add, named the way people say it. */
 const WANTED: { keys: string[]; label: string }[] = [
@@ -79,35 +39,13 @@ const WANTED: { keys: string[]; label: string }[] = [
   { keys: ["steps"], label: "Steps" },
 ];
 
-const INSIGHT_ACCENT: Record<string, string> = {
-  sleep_duration: color.blue,
-  steps: color.green,
-  resting_heart_rate: color.red,
-  hrv: color.purple,
-  blood_pressure_systolic: color.pink,
-  weight: color.textMuted,
-  mood: color.purple,
-  workout: color.amber,
-};
-
 interface Loaded {
   stats: Record<string, WeekStat>;
-  workouts: { days: number[]; count: number; previousCount: number; minutes: number };
-  insights: { key: string; text: string; metric: string; accent: string }[];
+  noticings: Noticing[];
+  letters: string[];
   /** Showing sample numbers because nothing is connected yet (development only). */
   sample: boolean;
 }
-
-/** Whose question each reading is. Body things go to Althea; sleep and mood to Kairo. */
-const GUIDE_FOR: Record<string, GuideId> = {
-  sleep_duration: "kairo",
-  sleep_score: "kairo",
-  mood: "kairo",
-  pattern: "kairo",
-};
-
-/** The figures worth showing as evidence, in order. */
-const GLANCE = ["sleep_duration", "steps", "resting_heart_rate", "hrv", "mood", "readiness", "recovery"];
 
 export function YourNumbers({
   onSeeAll,
@@ -124,8 +62,12 @@ export function YourNumbers({
 }) {
   const api = useApi();
   const [data, setData] = useState<Loaded | null>(null);
+  const [focused, setFocused] = useState(false);
 
-  useEffect(() => {
+  // Each time Today comes back: connecting a source happens on another tab.
+  useFocusEffect(useCallback(() => {
+    let current = true;
+    setFocused(true);
     const todayKey = localDateKey();
     const from = addDays(todayKey, -14);
     void (async () => {
@@ -161,39 +103,31 @@ export function YourNumbers({
       }
       const count = (offsets: number[]) => offsets.reduce((sum, o) => sum + (perDay.get(addDays(todayKey, o)) ?? 0), 0);
       const thisWeek = Array.from({ length: 7 }, (_, i) => i - 6);
-      const minutes =
-        logged
-          .filter((w) => localDateKey(new Date(w.createdAt)) >= addDays(todayKey, -6))
-          .reduce((sum, w) => sum + (w.duration ?? 0), 0) || (stats.workout?.value ?? 0) * (stats.workout?.readings ?? 0);
+      // A week nobody recorded isn't a week without workouts. A watch only
+      // sends its last few days when it's first connected, so look for any sign
+      // of it that week; for workouts they log themselves, any sign of them.
+      const before = (date: string) => date <= addDays(todayKey, -7);
+      const sawLastWeek = tracked.some((m) => !before(m.date.slice(0, 10)))
+        ? metrics.some((m) => before(m.date.slice(0, 10)))
+        : readings.some((x) => before(x.date)) || [...perDay.keys()].some(before);
       const workouts = {
         days: thisWeek.map((o) => perDay.get(addDays(todayKey, o)) ?? 0),
         count: count(thisWeek),
-        previousCount: count(thisWeek.map((o) => o - 7)),
-        minutes,
+        previousCount: sawLastWeek ? count(thisWeek.map((o) => o - 7)) : null,
       };
-
-      const local = weekInsights(stats, workouts, todayKey).map((i) => ({
-        key: i.text,
-        text: i.text,
-        metric: i.metricType,
-        accent: INSIGHT_ACCENT[i.metricType] ?? color.teal,
-      }));
-      const longer = patterns.map((p) => ({ key: p.summary, text: p.summary, metric: "pattern", accent: color.pink }));
-      setData({ stats, workouts, insights: [...local.slice(0, 2), ...longer.slice(0, 1)], sample });
+      const insights = weekInsights(stats, workouts, todayKey);
+      if (current) setData({ stats, noticings: buildNoticings({ stats, workouts, insights, patterns }), letters: dayLetters(todayKey), sample });
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => {
+      current = false;
+      setFocused(false);
+    };
+  }, [api]));
 
   if (!data) return null;
 
-  const glance = GLANCE.flatMap((key) => {
-    const t = TILES.find((x) => x.key === key);
-    const stat = data.stats[key];
-    if (!t || !stat || stat.value === null) return [];
-    return [{ key, label: t.label, accent: t.accent, value: t.format(stat.value), change: statChange(key, stat) }];
-  }).slice(0, 3);
   const missing = WANTED.filter((w) => !w.keys.some((k) => data.stats[k]?.value != null));
-  const nothingYet = glance.length === 0 && data.insights.length === 0 && data.workouts.count === 0;
+  const nothingYet = data.noticings.length === 0;
 
   return (
     <Animated.View entering={FadeInDown.duration(400)} style={{ gap: space.lg }}>
@@ -219,58 +153,25 @@ export function YourNumbers({
         </Txt>
       ) : null}
 
-      {data.insights.map((i, n) => {
-        const guide = GUIDE_FOR[i.metric] ?? "altheo";
-        return (
-          <Animated.View key={i.key} entering={FadeInDown.delay(80 * n).duration(400)} style={{ flexDirection: "row", gap: space.lg }}>
-            <View style={{ width: 3, borderRadius: 2, backgroundColor: i.accent }} />
-            <View style={{ flex: 1, gap: space.sm }}>
-              <Txt variant="body">{i.text}</Txt>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: guideColor[guide] }} />
-                <TextLink
-                  label={`Ask ${GUIDES[guide].name} what to do with this`}
-                  muted
-                  onPress={() => onAsk(askHref(guide, `I saw this on my Today screen: "${i.text}" What does that mean for me, and is there one thing I should change?`))}
-                />
-              </View>
-            </View>
-          </Animated.View>
-        );
-      })}
-
-      {glance.length > 0 ? (
-        <View style={{ flexDirection: "row", gap: space.lg, marginTop: space.xs }}>
-          {glance.map((g) => {
-            const changeColor = !g.change || g.change.good === null ? color.textFaint : g.change.good ? color.green : color.amber;
-            return (
-              <View key={g.key} style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${g.label}: ${g.value}${g.change ? `, ${g.change.text}` : ""}`}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: g.accent }} />
-                  <Txt variant="small" c={color.textMuted} numberOfLines={1}>
-                    {g.label}
-                  </Txt>
-                </View>
-                <Txt variant="heading">{g.value}</Txt>
-                <Txt variant="small" c={changeColor} numberOfLines={1}>
-                  {g.change ? (g.change.text === "steady" ? "Steady" : `${g.change.up ? "Up" : "Down"} ${g.change.text}`) : "This week"}
-                </Txt>
-              </View>
-            );
-          })}
-        </View>
+      {data.noticings.length > 0 ? (
+        <Reel
+          items={data.noticings}
+          letters={data.letters}
+          focused={focused}
+          onAsk={(n) => onAsk(askHref(n.guide, `I saw this on my Today screen: "${n.text}" What does that mean for me, and is there one thing I should change?`))}
+        />
       ) : null}
 
       {data.sample || missing.length > 0 ? (
         <Row
           title={data.sample ? "These are sample numbers" : nothingYet ? "Bring your numbers in" : `Add ${listOf(missing.map((m) => m.label.toLowerCase()))}`}
-          detail={data.sample ? "Connect a source in You and yours replace them" : "Apple Health, Health Connect, Oura or WHOOP, in You"}
+          detail={data.sample ? "Connect a source in You and yours replace them" : "Apple Health or Health Connect, in You"}
           onPress={onConnect}
           divider={false}
         />
       ) : null}
 
-      {data.insights.length > 0 ? (
+      {data.noticings.length > 0 ? (
         <Txt variant="small" c={color.textFaint}>
           Patterns in your own data, not medical advice.
         </Txt>
@@ -282,28 +183,4 @@ export function YourNumbers({
 /** "a, b and c" */
 function listOf(items: string[]): string {
   return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
-interface Change {
-  text: string;
-  /** Null where up or down isn't good or bad, so it isn't coloured. */
-  good: boolean | null;
-  up: boolean;
-}
-
-function changeText(value: number, previous: number, higherIsBetter: boolean | null, say: (diff: number) => string): Change | null {
-  const diff = value - previous;
-  if (diff === 0) return null;
-  return { text: say(diff), good: higherIsBetter === null ? null : diff > 0 === higherIsBetter, up: diff > 0 };
-}
-
-/** The week-on-week change for a tile, or null when either week is too thin. */
-function statChange(key: string, s: WeekStat): Change | null {
-  if (s.value === null || s.previous === null || s.readings < MIN_WEEK_READINGS || s.previousReadings < MIN_WEEK_READINGS) {
-    return null;
-  }
-  const better = key === "mood" ? true : (METRIC_META[key]?.higherIsBetter ?? null);
-  const pct = s.previous ? ((s.value - s.previous) / s.previous) * 100 : 0;
-  if (Math.abs(pct) < 2) return { text: "steady", good: null, up: false };
-  return changeText(s.value, s.previous, better, () => `${Math.round(Math.abs(pct))}% vs last week`);
 }

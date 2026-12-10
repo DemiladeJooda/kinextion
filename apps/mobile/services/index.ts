@@ -7,7 +7,8 @@
 
 import { apiRequest, apiRequestWithMeta } from "./client";
 import type { HealthDay } from "../lib/health";
-import type { AutoLog, HabitChange, UserBackground } from "@kinextion/shared";
+import type { PlacementsView } from "@kinextion/shared";
+import type { AutoLog, HabitChange, InvolvementId, SupportToolKind, SupportToolsLevel, ToolActivity, UserBackground } from "@kinextion/shared";
 import type {
   OnboardingInput,
   UpdateProfileInput,
@@ -17,6 +18,7 @@ import type {
   CreateMoodEntryInput,
   CheckInInput,
   AvatarRequest,
+  FoundExercise,
   HabitDraft,
   NegotiateTurnInput,
   NegotiateTurnResult,
@@ -33,6 +35,7 @@ export type {
   CreateMoodEntryInput,
   CheckInInput,
   AvatarRequest,
+  FoundExercise,
   HabitDraft,
   NegotiateTurnInput,
   NegotiateTurnResult,
@@ -91,6 +94,11 @@ export interface RemoteProfile {
     currentlyWorkingOut?: boolean;
     /** Guides may read today's and tomorrow's calendar events, live. */
     calendarDetail?: boolean;
+    /** How far the guides go past talking. */
+    supportTools?: SupportToolsLevel;
+    supportToolKinds?: SupportToolKind[];
+    /** How far they'll let the guides in (INVOLVEMENT_LEVELS). */
+    involvement?: InvolvementId;
   } | null;
   onboardingComplete: boolean;
 }
@@ -351,6 +359,11 @@ export function generateAvatar(token: string | null, input: AvatarRequest) {
   return apiRequest<{ image: string }>(`/api/avatar/generate`, { method: "POST", body: input, token });
 }
 
+/** An exercise the library doesn't have, written up from the web. */
+export function lookUpForm(token: string | null, query: string) {
+  return apiRequest<FoundExercise>(`/api/forms/lookup`, { method: "POST", body: { query }, token });
+}
+
 /** One turn with Kairo in onboarding. */
 export function whyTurn(token: string | null, input: WhyTurnInput) {
   return apiRequest<WhyTurnResult>(`/api/users/me/onboarding/why`, { method: "POST", body: input, token });
@@ -464,11 +477,24 @@ export interface RemoteWorkout {
   createdAt: string;
 }
 
+/** One exercise in a logged workout. Everything but the name is optional. */
+export interface LoggedExercise {
+  name: string;
+  sets?: number;
+  reps?: number;
+  weight?: number;
+  /** Minutes, for timed work. */
+  duration?: number;
+  /** Free detail, e.g. a distance: "5 km". */
+  notes?: string;
+}
+
 export interface LogWorkoutInput {
   name: string;
   type: RemoteWorkout["type"];
   duration?: number;
   difficulty?: "too_easy" | "just_right" | "too_hard";
+  exercises?: LoggedExercise[];
 }
 
 export async function logWorkout(
@@ -480,6 +506,11 @@ export async function logWorkout(
     { score?: RemoteScore }
   >("/api/workouts", { method: "POST", body: input, token });
   return { workout: data, score: meta?.score ?? null };
+}
+
+/** Tell the guides about something done in a tool, so they can follow up. */
+export function recordActivity(token: string | null, input: ToolActivity) {
+  return apiRequest<null>("/api/users/me/activity", { method: "POST", body: input, token });
 }
 
 export function listWorkouts(token: string | null, limit = 20) {
@@ -853,6 +884,11 @@ export interface RemoteNearbyGroup {
   distanceKm: number | null;
 }
 
+/** What's featured in Connect: music and places, the same for everyone. */
+export function getPlacements(token: string | null) {
+  return apiRequest<PlacementsView>("/api/placements", { token });
+}
+
 export function getNearbyGroups(
   token: string | null,
   params: { city?: string; category?: string; lat?: number; lng?: number } = {},
@@ -973,6 +1009,10 @@ export interface PatternInsight {
   summary: string;
   r: number;
   n: number;
+  /** What it moves with. */
+  with?: "mood" | "habits";
+  /** The average on days with more of it and days with less. */
+  split?: { high: number; low: number };
 }
 
 export function listPatterns(token: string | null) {

@@ -86,6 +86,8 @@ describe("weekInsights", () => {
     expect(weekInsights({}, { count: 3, previousCount: 1 }, TODAY)[0].text).toBe("3 workouts this week, 2 more than last week.");
     expect(weekInsights({}, { count: 1, previousCount: 1 }, TODAY)[0].text).toBe("1 workout this week, matching last week.");
     expect(weekInsights({}, { count: 0, previousCount: 0 }, TODAY)).toEqual([]);
+    // Nobody saw last week, so nothing is said about it.
+    expect(weekInsights({}, { count: 4, previousCount: null }, TODAY)[0].text).toBe("4 workouts this week.");
   });
 });
 

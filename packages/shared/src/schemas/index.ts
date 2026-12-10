@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { OBJECTIONABLE_MESSAGE, isObjectionable } from "../community/filter.js";
 import { backgroundSchema } from "../profile/index.js";
-import { understandingSchema } from "../onboarding/index.js";
+import { GOAL_MAX, involvementSchema, understandingSchema } from "../onboarding/index.js";
 import { autoLogSchema } from "../habits/measure.js";
 
 // ─── Enums ───────────────────────────────────────────────────────
@@ -53,11 +54,11 @@ export const workoutDifficultySchema = z.enum([
 // ─── Onboarding ──────────────────────────────────────────────────
 
 export const onboardingSchema = z.object({
-  displayName: z.string().min(1).max(50),
+  displayName: z.string().min(1).max(50).refine((v) => !isObjectionable(v), OBJECTIONABLE_MESSAGE),
   age: z.number().int().min(13).max(120).optional(),
   /** Asked later, a little at a time, so these can arrive empty. */
   fitnessLevel: fitnessLevelSchema.optional(),
-  primaryGoals: z.array(z.string()).min(1).max(5),
+  primaryGoals: z.array(z.string().max(GOAL_MAX)).min(1).max(5),
   weeklyAvailability: z.number().int().min(1).max(7).optional(),
   equipment: z.array(z.string()).optional(),
   identityGoal: identityGoalSchema.optional(),
@@ -68,6 +69,12 @@ export const onboardingSchema = z.object({
       doesJournal: z.boolean().optional(),
       currentlyWorkingOut: z.boolean().optional(),
       coachingIntensity: z.enum(["gentle", "balanced", "intense"]).optional(),
+      /** Set from how far they'll let the guides in (INVOLVEMENT_LEVELS). */
+      involvement: involvementSchema.optional(),
+      supportTools: z.enum(["talk", "suggest", "set_up"]).optional(),
+      calendarDetail: z.boolean().optional(),
+      /** When they agreed to what the guides send to AI providers. Apple asks for this (5.1.2). */
+      aiConsentAt: z.string().datetime().optional(),
     })
     .optional(),
   /** What they want help with and why, from the onboarding conversation. */
@@ -83,6 +90,8 @@ export type OnboardingInput = z.infer<typeof onboardingSchema>;
 export const spiritualDialSchema = z.enum(["scripture", "balanced", "universal"]);
 export const coachingIntensitySchema = z.enum(["gentle", "balanced", "intense"]);
 export const scorePeriodSchema = z.enum(["weekly", "monthly", "yearly"]);
+export const supportToolsSchema = z.enum(["talk", "suggest", "set_up"]);
+export const supportToolKindSchema = z.enum(["app_limits", "quiet_hours", "adult_filter", "reminders"]);
 
 export const userPreferencesSchema = z.object({
   notificationsEnabled: z.boolean().optional(),
@@ -117,6 +126,12 @@ export const userPreferencesSchema = z.object({
    * the day (when it starts, how booked it is, where the gap is).
    */
   calendarDetail: z.boolean().optional(),
+  /** How far the guides go past talking (SUPPORT_TOOLS_OPTIONS). */
+  supportTools: supportToolsSchema.optional(),
+  /** Which tools they're open to. Empty or missing with "suggest"/"set_up" means any. */
+  supportToolKinds: z.array(supportToolKindSchema).max(8).optional(),
+  /** How far they'll let the guides in, first asked at onboarding (INVOLVEMENT_LEVELS). */
+  involvement: involvementSchema.optional(),
 });
 
 export type UserPreferencesInput = z.infer<typeof userPreferencesSchema>;
@@ -131,12 +146,12 @@ export type UserPreferencesInput = z.infer<typeof userPreferencesSchema>;
  */
 export const updateProfileSchema = z
   .object({
-    displayName: z.string().min(1).max(50).optional(),
+    displayName: z.string().min(1).max(50).refine((v) => !isObjectionable(v), OBJECTIONABLE_MESSAGE).optional(),
     /** Ready Player Me avatar id, or null to clear it. */
     avatarId: z.string().max(100).nullish(),
     age: z.number().int().min(13).max(120).nullish(),
     fitnessLevel: fitnessLevelSchema.optional(),
-    primaryGoals: z.array(z.string().max(60)).min(1).max(5).optional(),
+    primaryGoals: z.array(z.string().max(GOAL_MAX)).min(1).max(5).optional(),
     weeklyAvailability: z.number().int().min(1).max(7).optional(),
     equipment: z.array(z.string().max(60)).max(12).optional(),
     /** Null clears it. */
@@ -331,6 +346,21 @@ export const logWorkoutSchema = z.object({
 
 export type LogWorkoutInput = z.infer<typeof logWorkoutSchema>;
 
+/**
+ * Something done in one of the tools (refereed a game, checked a squat,
+ * picked a plan), told to the guides so they can follow up: "How was the
+ * game? Want me to log it?". The latest use of each tool is kept for a few
+ * days, never a history.
+ */
+export const toolActivitySchema = z.object({
+  tool: z.enum(["referee", "form", "plan", "space", "pose"]),
+  /** What happened, in a few words: "Refereed a basketball game". */
+  title: z.string().trim().min(1).max(120),
+  detail: z.string().trim().max(200).optional(),
+});
+
+export type ToolActivity = z.infer<typeof toolActivitySchema>;
+
 // ─── Recommendations ─────────────────────────────────────────────
 
 /**
@@ -448,6 +478,37 @@ export const analyticsBatchSchema = z.object({
 });
 
 export type AnalyticsEventInput = z.infer<typeof analyticsEventSchema>;
+
+/**
+ * App usage, from signed-in people in the mobile app.
+ *
+ * Like the site's events, a fixed list: what someone did (opened the app,
+ * which screen), never what they wrote. What they used inside a feature is
+ * read from the data itself (habit logs, check-ins, messages), not sent
+ * twice.
+ */
+export const appEventNameSchema = z.enum(["app_open", "app_background", "screen_view", "notification_open"]);
+
+export const appEventSchema = z.object({
+  name: appEventNameSchema,
+  /** A route pattern with ids removed, like "/habit/[id]". */
+  screen: z.string().max(80).optional(),
+  props: z.record(z.union([z.string().max(60), z.number(), z.boolean()])).optional(),
+  /** When it happened on the phone, so a batch sent late still lands on the right day. */
+  at: z.string().datetime().optional(),
+});
+
+export const appEventBatchSchema = z.object({
+  sessionId: z.string().min(8).max(64),
+  platform: z.enum(["ios", "android", "web"]).optional(),
+  appVersion: z.string().max(20).optional(),
+  events: z.array(appEventSchema).min(1).max(100),
+});
+
+export type AppEventName = z.infer<typeof appEventNameSchema>;
+export type AppEventInput = z.infer<typeof appEventSchema>;
+export type AppEventBatch = z.infer<typeof appEventBatchSchema>;
+
 export type AnalyticsEventName = z.infer<typeof analyticsEventNameSchema>;
 
 // ─── Therapist Starter Pack ──────────────────────────────────────

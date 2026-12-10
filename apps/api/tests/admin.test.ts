@@ -21,6 +21,9 @@ vi.mock("@kinextion/database", () => {
 vi.mock("../src/lib/habit-metrics.js", () => ({
   loadHabitMetrics: async (days: number) => ({ window: { days }, users: 3 }),
 }));
+vi.mock("../src/lib/scaling-metrics.js", () => ({
+  loadScalingMetrics: async (days: number) => ({ window: { days }, usage: { monthlyActive: 4 } }),
+}));
 vi.mock("../src/lib/ai-cost-metrics.js", () => ({
   loadAICostMetrics: async (days: number) => ({ window: { days }, totalUsd: 1.5 }),
 }));
@@ -61,6 +64,21 @@ describe("GET /api/admin/ai-costs", () => {
   it("is a plain 404 for everyone else", async () => {
     clerkId = "clerk_someone";
     const res = await app.inject({ method: "GET", url: "/api/admin/ai-costs?days=90" });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("GET /api/admin/scaling", () => {
+  it("answers listed admins", async () => {
+    clerkId = "clerk_admin";
+    const res = await app.inject({ method: "GET", url: "/api/admin/scaling?days=14" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ window: { days: 14 }, usage: { monthlyActive: 4 } });
+  });
+
+  it("is a plain 404 for everyone else", async () => {
+    clerkId = "clerk_someone";
+    const res = await app.inject({ method: "GET", url: "/api/admin/scaling" });
     expect(res.statusCode).toBe(404);
   });
 });

@@ -10,9 +10,10 @@ import { ActivityIndicator, Alert, Image, PanResponder, Pressable, ScrollView, V
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, withDelay } from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { AVATAR_ACTIVITIES, AVATAR_MOODS, type AvatarMoodId } from "@kinextion/shared";
 
+import { MotionLoop } from "../../components/MotionLoop";
 import { Button, Card, Chip, Label, Notice, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { deleteAvatar, imageIfExists, loadManifest, readImage, saveImage, type AvatarManifest } from "../../lib/avatar";
@@ -61,13 +62,10 @@ export default function AvatarScreen() {
       setMaking(true);
       try {
         const avatar = await readImage("latest");
-        const made = await Promise.all(
-          (["start", "end"] as const).map(async (frame) => {
-            const { image } = await api.generateAvatar({ kind: "scene", consent: true, activity: id, frame, avatar });
-            return saveImage(`scene-${id}-${frame}`, image);
-          })
-        );
-        setFrames([made[0], made[1]]);
+        // One after the other, so the second pose is drawn in the same place.
+        const start = (await api.generateAvatar({ kind: "scene", consent: true, activity: id, frame: "start", avatar })).image;
+        const end = (await api.generateAvatar({ kind: "scene", consent: true, activity: id, frame: "end", avatar, previous: start })).image;
+        setFrames([await saveImage(`scene-${id}-start`, start), await saveImage(`scene-${id}-end`, end)]);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Couldn't make that just now.");
       } finally {
@@ -214,27 +212,6 @@ export default function AvatarScreen() {
         </Pressable>
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-const HOLD = 850;
-const FADE = 260;
-
-/** Two poses, trading places: enough to read as movement. */
-function MotionLoop({ frames }: { frames: [string, string] }) {
-  const second = useSharedValue(0);
-
-  useEffect(() => {
-    second.value = withRepeat(withSequence(withDelay(HOLD, withTiming(1, { duration: FADE })), withDelay(HOLD, withTiming(0, { duration: FADE }))), -1);
-  }, [second]);
-
-  const style = useAnimatedStyle(() => ({ opacity: second.value }));
-
-  return (
-    <Animated.View entering={FadeIn.duration(400)} style={{ flex: 1 }}>
-      <Image source={{ uri: frames[0] }} style={{ position: "absolute", width: "100%", height: "100%" }} resizeMode="cover" />
-      <Animated.Image source={{ uri: frames[1] }} style={[{ position: "absolute", width: "100%", height: "100%" }, style]} resizeMode="cover" />
-    </Animated.View>
   );
 }
 

@@ -1,4 +1,4 @@
-import type { ReactNode, SVGProps } from "react";
+import type { ReactNode, SVGAttributes } from "react";
 
 /**
  * SVG gradient defs with the API and markup of `@visx/gradient` 4.0.0:
@@ -47,7 +47,7 @@ interface LinearGradientOwnProps {
 }
 
 export type LinearGradientProps = LinearGradientOwnProps &
-  Omit<SVGProps<SVGLinearGradientElement>, keyof LinearGradientOwnProps>;
+  Omit<SVGAttributes<SVGLinearGradientElement>, keyof LinearGradientOwnProps>;
 
 export type RadialGradientProps = Pick<
   LinearGradientProps,
@@ -62,7 +62,7 @@ export type RadialGradientProps = Pick<
   | "transform"
   | "children"
 > &
-  SVGProps<SVGRadialGradientElement>;
+  SVGAttributes<SVGRadialGradientElement>;
 
 export function LinearGradient({
   children,
@@ -93,7 +93,7 @@ export function LinearGradient({
     y2 = "1";
   }
   // An object, not JSX attributes, so the formatter keeps visx's order.
-  const props: SVGProps<SVGLinearGradientElement> = {
+  const props: SVGAttributes<SVGLinearGradientElement> = {
     id,
     x1,
     y1,
@@ -134,7 +134,7 @@ export function RadialGradient({
   transform,
   ...restProps
 }: RadialGradientProps) {
-  const props: SVGProps<SVGRadialGradientElement> = {
+  const props: SVGAttributes<SVGRadialGradientElement> = {
     id,
     gradientTransform: rotate ? `rotate(${rotate})` : transform,
     ...restProps,

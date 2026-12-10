@@ -396,6 +396,28 @@ export class PrismaCommunityStore implements CommunityStore {
     return names;
   }
 
+  async blockedBy(userId: string): Promise<Set<string>> {
+    const rows = await this.db.userBlock.findMany({ where: { blockerId: userId }, select: { blockedId: true } });
+    return new Set(rows.map((r) => r.blockedId));
+  }
+
+  async listBlocks(userId: string): Promise<{ userId: string; at: Date }[]> {
+    const rows = await this.db.userBlock.findMany({ where: { blockerId: userId }, orderBy: { createdAt: "desc" } });
+    return rows.map((r) => ({ userId: r.blockedId, at: r.createdAt }));
+  }
+
+  async setBlock(blockerId: string, blockedId: string, blocked: boolean, at: Date): Promise<void> {
+    if (blocked) {
+      await this.db.userBlock.upsert({
+        where: { blockerId_blockedId: { blockerId, blockedId } },
+        create: { blockerId, blockedId, createdAt: at },
+        update: {},
+      });
+    } else {
+      await this.db.userBlock.deleteMany({ where: { blockerId, blockedId } });
+    }
+  }
+
   // ── Cycles ─────────────────────────────────────────────────────
 
   async listActiveCommunityIds(): Promise<string[]> {

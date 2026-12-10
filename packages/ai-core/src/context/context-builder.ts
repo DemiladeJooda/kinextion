@@ -1,4 +1,4 @@
-import { formatBackground, type Persona, type UserProfile, type ChatMessage } from "@kinextion/shared";
+import { IDENTITY_ECHO_RULE, findInvolvement, formatBackground, type Persona, type UserProfile, type ChatMessage } from "@kinextion/shared";
 import { buildSystemPrompt } from "../personas/index";
 import { INVESTIGATION_PROMPT } from "../investigation/index";
 
@@ -58,6 +58,12 @@ export interface UserContext {
   agenda?: string[];
   /** Open "work it out" investigations, one line each, with what's been found. */
   investigations?: string[];
+  /**
+   * What they did in Kinextion's tools in the last few days (refereed a game,
+   * checked their form, picked a plan), each with whether a workout has been
+   * logged since. See apps/api/src/lib/tool-activity.ts.
+   */
+  toolActivity?: string[];
 }
 
 /**
@@ -160,18 +166,29 @@ function assembleSystemPrompt(
     );
   }
 
+  if (ctx.toolActivity?.length) {
+    parts.push(
+      section(
+        "What They Did in Kinextion's Tools",
+        ctx.toolActivity,
+        "Follow up on these like a friend who knew. If something physical happened (a game they refereed or played, a plan session, a workout they checked their form on) and no workout's been logged since, ask once, early and warmly, how it went, and offer to log it as a workout with log_workout. Fill in what you can from what they say; don't quiz them. If they've already answered, or a workout's been logged, let it go."
+      )
+    );
+  }
+
   // Their habits — the product's core loop. After behavioural data so the
   // guide reads mood and patterns first, then what the user is building.
   if (ctx.habits && (ctx.habits.lines.length || ctx.habits.identityGoal)) {
     const lines: string[] = [];
     if (ctx.habits.identityGoal) {
-      lines.push(`- Who they're becoming, in their words: ${ctx.habits.identityGoal}`);
+      lines.push(`- Who they are, in their words (treat it as already true): ${ctx.habits.identityGoal}`);
     }
     lines.push(...ctx.habits.lines);
     parts.push(
       `\n## Their Habits\n${lines.join("\n")}\n\n` +
         "Use this to understand them, not to report on them. Bring a habit up only when it's relevant to what they're saying. " +
-        "Never list their habits back, never guilt them about a miss, and never mention streaks unless they do."
+        "Never list their habits back, never guilt them about a miss, and never mention streaks unless they do." +
+        (ctx.habits.identityGoal ? ` ${IDENTITY_ECHO_RULE}` : "")
     );
   }
 
@@ -231,6 +248,25 @@ function formatProfileContext(profile: UserProfile): string {
     lines.push(
       `- Coaching intensity: ${profile.preferences.coachingIntensity} (${guidance[profile.preferences.coachingIntensity]})`
     );
+  }
+  const level = findInvolvement(profile.preferences?.involvement);
+  if (level) {
+    lines.push(`- How far they'll let you in: "${level.label}" (${level.forGuides}). Stay inside it; offer more only if it would really help, and accept a no.`);
+  }
+  const tools = profile.preferences?.supportTools;
+  if (tools) {
+    // Only reminders work today; the Screen Time tools wait on Apple's approval
+    // (docs/support-tools.md). Never let a guide say it set something it can't.
+    const kinds = profile.preferences?.supportToolKinds;
+    const open = kinds?.length ? ` Open to: ${kinds.join(", ").replace(/_/g, " ")}.` : "";
+    const guidance: Record<string, string> = {
+      talk: "conversation only; don't suggest phone settings or apps",
+      suggest:
+        "when it would really help, suggest one concrete tool (an app time limit, quiet hours, the adult-site filter in Screen Time) and walk them through turning it on themselves in iPhone Settings > Screen Time",
+      set_up:
+        "they'd like you to put tools in place once agreed, but the app can't set Screen Time limits yet: agree the exact limit together, then walk them through setting it in Settings > Screen Time, and say plainly that you can't do it for them yet",
+    };
+    lines.push(`- Support tools: ${tools} (${guidance[tools]}).${open} Kinextion can't see what they do inside other apps; never imply it can.`);
   }
   const lifestyle: string[] = [];
   if (profile.preferences?.doesTherapy) lifestyle.push("sees a therapist");

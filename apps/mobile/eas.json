@@ -28,7 +28,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_DATA_API_URL": "https://api-staging.kinextion.com"
+        "EXPO_PUBLIC_DATA_API_URL": "https://api-staging.kinextion.com",
+        "EXPO_PUBLIC_SITE_URL": "https://kinextion.com"
       },
       "channel": "preview"
     },
@@ -38,7 +39,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_DATA_API_URL": "https://api.kinextion.com"
+        "EXPO_PUBLIC_DATA_API_URL": "https://api.kinextion.com",
+        "EXPO_PUBLIC_SITE_URL": "https://kinextion.com"
       },
       "channel": "production"
     }

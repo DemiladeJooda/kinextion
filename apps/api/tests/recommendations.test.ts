@@ -278,7 +278,8 @@ describe("feeding history back into generation", () => {
     const prompt = lastSystemPrompt();
     expect(prompt).toMatch(/no recommendation has been answered/i);
     // And forbids passing a generic suggestion off as personalised.
-    expect(prompt).toMatch(/don't imply this was tailored/i);
+    expect(prompt).toMatch(/don't claim to know what works for them/i);
+    expect(prompt).toMatch(/never say you don't know them yet/i);
   });
 
   it("makes no preference claim on a handful of answers", async () => {

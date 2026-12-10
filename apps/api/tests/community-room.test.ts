@@ -3,7 +3,18 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { getRoom, addComment, deleteComment, listComments, reactToResponse, reportContent, setCommentLike } from "../src/modules/community/room.js";
+import {
+  getRoom,
+  addComment,
+  blockAuthor,
+  deleteComment,
+  listBlocks,
+  listComments,
+  reactToResponse,
+  reportContent,
+  setCommentLike,
+  unblock,
+} from "../src/modules/community/room.js";
 import { buildWorld, expectRefusal, speak, W39 } from "./support/community-world.js";
 
 /** Keys that would be a reaction total. None may exist in any room payload while it's open. */
@@ -144,5 +155,55 @@ describe("reports", () => {
       403,
       "UNLOCK_REQUIRED"
     );
+  });
+});
+
+describe("blocking", () => {
+  it("hides a blocked speaker's response and comments from the blocker only", async () => {
+    const world = await roomWithSpeakers(4);
+    const theirs = world.responses[0].id; // m1's
+    const other = world.responses[1].id; // m2's
+    await addComment(world.deps, "m1", other, { body: "Something unkind." });
+    await addComment(world.deps, "m3", other, { body: "Thanks for this." });
+
+    await blockAuthor(world.deps, "m2", { responseId: theirs });
+
+    const m2 = await getRoom(world.deps, "m2", world.topic.id);
+    expect(m2.responses.map((r) => r.id)).not.toContain(theirs);
+    const m3 = await getRoom(world.deps, "m3", world.topic.id);
+    expect(m3.responses.map((r) => r.id)).toContain(theirs);
+
+    expect((await listComments(world.deps, "m2", other)).map((c) => c.body)).toEqual(["Thanks for this."]);
+    expect(await listComments(world.deps, "m3", other)).toHaveLength(2);
+  });
+
+  it("can be done with a report, listed, and undone", async () => {
+    const world = await roomWithSpeakers(3);
+    const result = await reportContent(world.deps, "m2", { responseId: world.responses[0].id }, { reason: "harassment", block: true });
+    expect(result).toEqual({ recorded: true, blocked: true });
+    expect(world.store.state.reports).toHaveLength(1);
+
+    const blocks = await listBlocks(world.deps, "m2");
+    expect(blocks.map((b) => b.userId)).toEqual(["m1"]);
+
+    await unblock(world.deps, "m2", "m1");
+    expect(await listBlocks(world.deps, "m2")).toEqual([]);
+    expect((await getRoom(world.deps, "m2", world.topic.id)).responses.map((r) => r.id)).toContain(world.responses[0].id);
+  });
+
+  it("can't be used on yourself, or by someone who can't hear the room", async () => {
+    const world = await roomWithSpeakers(2);
+    await expectRefusal(blockAuthor(world.deps, "m1", { responseId: world.responses[0].id }), 409, "BLOCK_SELF");
+    await expectRefusal(blockAuthor(world.deps, "m5", { responseId: world.responses[0].id }), 403, "UNLOCK_REQUIRED");
+  });
+});
+
+describe("the comment filter", () => {
+  it("refuses a comment telling someone to kill themselves, and posts ordinary venting", async () => {
+    const world = await roomWithSpeakers(2);
+    const target = world.responses[0].id;
+    await expectRefusal(addComment(world.deps, "m2", target, { body: "just kill yourself" }), 422, "COMMENT_FILTERED");
+    const ok = await addComment(world.deps, "m2", target, { body: "This week was shit, same here." });
+    expect(ok.body).toBe("This week was shit, same here.");
   });
 });

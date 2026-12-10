@@ -36,7 +36,11 @@ model User {
   habitShares        HabitShare[]
   awayPeriods        AwayPeriod[]
   aiUsage            AiUsage[]
+  serviceUsage       ServiceUsage[]
+  appEvents          AppEvent[]
   investigations     Investigation[]
+  blocksMade         UserBlock[]         @relation("Blocker")
+  blocksReceived     UserBlock[]         @relation("Blocked")
 
   // Community
   communitiesCreated   Community[]           @relation("CommunityCreatedBy")
@@ -644,6 +648,120 @@ model AiUsage {
 
 // ─── Kinextion Score ─────────────────────────────────────────────
 
+/**
+ * What the other paid services cost: hosted voice (speaking and listening)
+ * and avatar images. Like AiUsage, amounts only, never the text, audio or
+ * picture. `costMicros` is an estimate from list prices (see
+ * apps/api/src/lib/service-usage.ts), since these bill by characters,
+ * seconds or images rather than tokens.
+ */
+model ServiceUsage {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /**
+   * "openai" | "elevenlabs"
+   */
+  service    String
+  /**
+   * "speak" | "listen" | "avatar"
+   */
+  task       String
+  model      String
+  /**
+   * How much was used, in `unit`s.
+   */
+  units      Int
+  /**
+   * "chars" | "seconds" | "images"
+   */
+  unit       String
+  costMicros Int
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/**
+ * How the app is used: opening it, leaving it, which screens. Signed-in
+ * people only, tied to their account so retention and "how often" can be
+ * measured, and deleted with the account. Never what they typed or said:
+ * event names come from a fixed list, screens are route names with ids
+ * stripped. Kept 180 days (see the retention job). Off when the person
+ * turns off usage stats in Privacy.
+ */
+model AppEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /**
+   * Random per app session, made on the phone. A session ends after 30 minutes in the background.
+   */
+  sessionId  String
+  /**
+   * "app_open" | "app_background" | "screen_view" | a feature event
+   */
+  name       String
+  screen     String?
+  /**
+   * Small extras: seconds in the foreground, which guide.
+   */
+  props      Json?
+  platform   String?
+  appVersion String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([name, createdAt])
+  @@index([sessionId])
+}
+
+/**
+ * API load, one row per route, method and status class per hour. Counted in
+ * memory and written once a minute, so measuring the API doesn't load it.
+ * Holds no user and no URL parameters: `route` is the pattern, like
+ * /api/habits/:id.
+ */
+model ApiStat {
+  id      String   @id @default(cuid())
+  hour    DateTime
+  route   String
+  method  String
+  /**
+   * 200, 300, 400 or 500.
+   */
+  status  Int
+  count   Int
+  totalMs Int
+  maxMs   Int
+  /**
+   * Requests that took over a second.
+   */
+  slow    Int
+
+  @@unique([hour, route, method, status])
+  @@index([hour])
+}
+
+/**
+ * Someone a person never wants to see in the community again. Their
+ * responses and comments are hidden from the blocker everywhere, and the
+ * blocked person isn't told.
+ */
+model UserBlock {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
 model KinextionScore {
   id             String   @id @default(cuid())
   userId         String
@@ -1181,9 +1299,14 @@ model ContentReport {
    */
   responseId String?
   commentId  String?
+  /**
+   * A guide's reply that was reported. The reply's text is copied to `excerpt`, because chats are compacted and the team needs to see what was said.
+   */
+  messageId  String?
+  excerpt    String?
   reporterId String
   /**
-   * "not_genuine" | "harassment" | "hate" | "sexual" | "self_harm" | "ai_generated" | "other"
+   * "not_genuine" | "harassment" | "hate" | "sexual" | "self_harm" | "ai_generated" | "other", and for guide replies "harmful" | "wrong" | "inappropriate"
    */
   reason     String
   note       String?
@@ -1345,28 +1468,28 @@ model AwayPeriod {
 /// time, and checked back on. Not a diagnosis: what's recorded is what in
 /// someone's day might be feeding it, and what happened when they changed it.
 model Investigation {
-  id        String   @id @default(cuid())
-  userId    String
+  id                  String    @id @default(cuid())
+  userId              String
   /// Tidied, in their words: "Lower back aches after work".
-  concern   String
+  concern             String
   /// "body" | "sleep" | "energy" | "mood"
-  area      String
+  area                String
   /// "open" (looking) | "testing" (a change is being tried) | "resolved" |
   /// "closed" (stopped without an answer) | "referred" (a red flag came up:
   /// this belongs with a clinician, and the guides stop investigating it)
-  status    String   @default("open")
+  status              String    @default("open")
   /// [{ factor, verdict: "suspect" | "ruled_out" | "unclear", evidence }]
   /// Evidence is a short note of what was seen or said, never a raw quote.
-  findings  Json     @default("[]")
+  findings            Json      @default("[]")
   /// The one change being tried now, and since when.
   experiment          String?
   experimentStartedOn DateTime? @db.Date
   /// When to ask "better, same or worse?". Null when nothing is being tested.
   checkBackOn         DateTime? @db.Date
   /// [{ date, answer: "better" | "same" | "worse", experiment, note? }]
-  checkIns  Json     @default("[]")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  checkIns            Json      @default("[]")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

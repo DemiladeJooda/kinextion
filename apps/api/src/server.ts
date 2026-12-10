@@ -18,7 +18,9 @@ import { integrationRoutes } from "./modules/integrations/routes.js";
 import { investigationRoutes } from "./modules/investigations/routes.js";
 import { therapistRoutes } from "./modules/therapist/routes.js";
 import { nearbyRoutes } from "./modules/nearby/routes.js";
+import { placementRoutes } from "./modules/placements/routes.js";
 import { avatarRoutes } from "./modules/avatar/routes.js";
+import { formRoutes } from "./modules/forms/routes.js";
 import { communityRoutes } from "./modules/community/routes.js";
 import { discoverRoutes } from "./modules/community/discover-routes.js";
 import { communityDevRoutes } from "./modules/community/dev-routes.js";
@@ -26,6 +28,8 @@ import { createCommunityDeps, setSharedCommunityDeps } from "./modules/community
 import type { CommunityDeps } from "./modules/community/service.js";
 import { adminRoutes } from "./modules/admin/routes.js";
 import { registerAIUsageContext } from "./lib/ai-usage.js";
+import { registerRequestStats } from "./lib/request-stats.js";
+import { usageRoutes } from "./modules/usage/routes.js";
 
 interface BuildOptions {
   /** Tests run the real server against an in-memory community store and a manual clock. */
@@ -140,6 +144,8 @@ async function buildApp(options: BuildOptions = {}) {
   registerTimeZone(app);
   // Before auth and the routes, so every model call knows whose it was.
   registerAIUsageContext(app);
+  // Counts every request by route; written once a minute, except in tests.
+  registerRequestStats(app, { flush: process.env.NODE_ENV !== "test" });
   await registerAuth(app);
 
   await app.register(userRoutes, { prefix: "/api/users" });
@@ -154,8 +160,11 @@ async function buildApp(options: BuildOptions = {}) {
   await app.register(investigationRoutes, { prefix: "/api/investigations" });
   await app.register(therapistRoutes, { prefix: "/api/therapist" });
   await app.register(nearbyRoutes, { prefix: "/api/nearby" });
+  await app.register(placementRoutes, { prefix: "/api/placements" });
   await app.register(avatarRoutes, { prefix: "/api/avatar" });
+  await app.register(formRoutes, { prefix: "/api/forms" });
   await app.register(adminRoutes, { prefix: "/api/admin" });
+  await app.register(usageRoutes, { prefix: "/api/usage" });
   // A movable clock for walking a week in minutes. Never in production, and
   // never without asking for it.
   const communityDevTools =

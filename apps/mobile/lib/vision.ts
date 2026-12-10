@@ -33,9 +33,9 @@ export interface RefereeResult {
 
 export interface FormCheckpoint {
   name: string;
-  /** 0–10. The `observed` line has to justify it on its own. */
-  score: number;
-  verdict: "good" | "watch" | "fix";
+  /** 0–10. The `observed` line has to justify it on its own. Null when unseen. */
+  score: number | null;
+  verdict: "good" | "watch" | "fix" | "unseen";
   observed: string;
   why: string;
   fix: string | null;

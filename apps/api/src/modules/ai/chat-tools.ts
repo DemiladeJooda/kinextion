@@ -24,6 +24,7 @@ import { z } from "zod";
 import { prisma, type Prisma } from "@kinextion/database";
 import {
   addDays,
+  CONNECT_TOPICS,
   changeToUpdate,
   createHabitSchema,
   dateFromKey,
@@ -45,6 +46,7 @@ import { upsertFacts } from "../../lib/memory/store.js";
 import { toStructuredSchema } from "./services/ai-service.js";
 import { habitData } from "../../lib/habit-json.js";
 import { endAway, startAway } from "../habits/away.js";
+import { recomputeTodayScore } from "../../lib/score.js";
 import {
   ACTIVE_STATUSES,
   DEFAULT_TRIAL_DAYS,
@@ -78,6 +80,7 @@ export const undoSpecSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("forget_fact"), factId: z.string() }),
   z.object({ kind: z.literal("end_away") }),
   z.object({ kind: z.literal("drop_investigation"), investigationId: z.string() }),
+  z.object({ kind: z.literal("delete_workout"), workoutId: z.string() }),
 ]);
 
 export type UndoSpec = z.infer<typeof undoSpecSchema>;
@@ -91,15 +94,24 @@ export interface ChatAction {
     | "promise_made"
     | "remembered"
     | "away_started"
-    | "investigation";
+    | "investigation"
+    | "connect_offer"
+    | "workout_logged";
   title: string;
   detail?: string;
+  /** For connect_offer: the Connect topic whose podcasts and playlists to show. */
+  connectTopic?: string;
   /** Absent when an action can't be undone from the card (a check-in, which
    *  is edited on its own screen instead). */
   undo?: UndoSpec;
 }
 
 // ─── Tool inputs ──────────────────────────────────────────────────────────────
+
+const connectOfferInput = z.object({
+  topic: z.enum(CONNECT_TOPICS.map((t) => t.id) as [string, ...string[]]),
+  reason: z.string().trim().max(120).optional(),
+});
 
 const createInput = z.object({
   name: z.string().trim().min(1).max(100),
@@ -167,6 +179,14 @@ const investigateInput = z.discriminatedUnion("action", [
     outcome: z.enum(["resolved", "closed", "referred"]),
   }),
 ]);
+
+const workoutInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  type: z.enum(["strength", "cardio", "mobility", "mixed"]),
+  minutes: z.number().int().min(1).max(600).optional(),
+  how_hard: z.enum(["too_easy", "just_right", "too_hard"]).optional(),
+  notes: z.string().trim().max(200).optional(),
+});
 
 const rememberInput = z.object({
   fact: z.string().trim().min(3).max(200),
@@ -323,16 +343,44 @@ export const CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
       required: ["reason"],
     }
   ),
+  tool(
+    "log_workout",
+    "Log a workout they did today: a gym session, a run, a game they played or refereed, a plan session from Form Control. Use when they tell you about it, or say yes when you offer after seeing it in 'What They Did in Kinextion's Tools'. It counts toward today's score.",
+    {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "What they did, short: 'Refereed basketball', 'Glutes plan: Day A', '5k run'." },
+        type: { type: "string", enum: ["strength", "cardio", "mobility", "mixed"], description: "Refereeing or playing a sport is cardio unless they say otherwise." },
+        minutes: { type: "integer", description: "How long, if they said or it's clear." },
+        how_hard: { type: "string", enum: ["too_easy", "just_right", "too_hard"], description: "Only if they said how it felt." },
+        notes: { type: "string", description: "Anything worth keeping, in a few words: a distance, a sore knee." },
+      },
+      required: ["name", "type"],
+    }
+  ),
+  tool(
+    "offer_connect",
+    "Show playlists and a podcast that fit what they're working on, as two quiet rows under your reply. Use it when they're about to do the thing, or say it's dull or hard to start (a run, a lift, winding down). Mention it in passing, in your own words, like a friend would. The links open in the music app they already use; you can't see what they play. At most once a day, and never when they're upset or in a hard moment.",
+    {
+      type: "object",
+      properties: {
+        topic: { type: "string", enum: CONNECT_TOPICS.map((t) => t.id), description: "The topic that matches what they're doing." },
+        reason: { type: "string", description: "A caption they read under the row, so speak to them, kindly: 'For the minutes after five.' Never describe them, like 'Gets bored'. Under 60 characters." },
+      },
+      required: ["topic"],
+    }
+  ),
 ];
 
 /** Added to the guides' system prompt whenever tools are offered. */
 export const CHAT_ACTIONS_PROMPT = [
   "## Acting in the app",
-  "You can act on what they say, not only reply: create or change a habit, log one, save a check-in, record tomorrow's promise, remember something, or pause everything while they're away. Habit ids are in 'Their Habits'.",
+  "You can act on what they say, not only reply: create or change a habit, log one, log a workout, save a check-in, record tomorrow's promise, remember something, or pause everything while they're away. Habit ids are in 'Their Habits'.",
   "- When they ask you to do something, do it — don't describe it and leave them to do it themselves.",
   "- For anything they didn't ask for, offer first and act once they agree.",
   "- Keep habits small: an anchor to an existing moment and a tiny version that still counts on a bad day.",
   `- Create at most ${MAX_CREATES_PER_TURN} habits at a time. If they're already building three, say so kindly and offer to shrink one instead.`,
+  "- Say something to them before you use a tool, so they aren't left waiting on silence.",
   "- After acting, say in one short sentence what you did. The app shows a card with Undo, so don't ask them to confirm again.",
   "- If an action fails, the result says why; tell them plainly and offer what you can do instead.",
   "- When you're working something out with them, record it with investigate as you go. Don't announce the tool; the app shows a quiet card.",
@@ -340,12 +388,17 @@ export const CHAT_ACTIONS_PROMPT = [
 
 // ─── Running a tool ───────────────────────────────────────────────────────────
 
+/** How an offered listen is noted in the transcript, and found again. */
+export const LISTEN_NOTE = "Offered a listen:";
+
 export interface ToolContext {
   userId: string;
   timeZone: string;
   log: FastifyBaseLogger;
   /** Habits created so far this turn. */
   created: number;
+  /** A listen was already offered today; a second one is clutter. */
+  listenOffered?: boolean;
 }
 
 export interface ToolOutcome {
@@ -525,6 +578,50 @@ export async function runChatTool(name: string, raw: unknown, ctx: ToolContext):
           // One promise per card can be undone; several are rare and each
           // can be changed tomorrow evening.
           undo: names.length === 1 ? undo : undefined,
+        },
+      };
+    }
+
+    case "log_workout": {
+      const p = workoutInput.safeParse(raw);
+      if (!p.success) return fail(`Invalid workout: ${p.error.issues.map((i) => i.message).join(", ")}`);
+      const w = p.data;
+      const workout = await prisma.workoutLog.create({
+        data: {
+          userId: ctx.userId,
+          name: w.name,
+          type: w.type,
+          duration: w.minutes,
+          difficulty: w.how_hard,
+          exercises: (w.notes ? [{ name: w.name, notes: w.notes }] : []) as Prisma.InputJsonValue,
+        },
+      });
+      await recomputeTodayScore(ctx.userId, ctx.timeZone).catch(() => null);
+      return {
+        result: `Logged "${workout.name}" as a ${workout.type} workout${w.minutes ? ` of ${w.minutes} minutes` : ""}.`,
+        action: {
+          kind: "workout_logged",
+          title: `Workout logged: ${workout.name}`,
+          detail: [w.minutes ? `${w.minutes} min` : null, w.type, w.notes].filter(Boolean).join(" · "),
+          undo: { kind: "delete_workout", workoutId: workout.id },
+        },
+      };
+    }
+
+    case "offer_connect": {
+      const p = connectOfferInput.safeParse(raw);
+      if (!p.success) return fail(`Invalid offer: ${p.error.issues.map((i) => i.message).join(", ")}`);
+      const topic = CONNECT_TOPICS.find((t) => t.id === p.data.topic);
+      if (!topic) return fail("No such topic.");
+      if (ctx.listenOffered) return fail("You've already offered a listen today. Leave it there and carry on talking.");
+      ctx.listenOffered = true;
+      return {
+        result: "Shown under your reply: playlists, and a podcast if there is one.",
+        action: {
+          kind: "connect_offer",
+          title: `${LISTEN_NOTE} ${topic.label.toLowerCase()}`,
+          detail: p.data.reason,
+          connectTopic: topic.id,
         },
       };
     }
@@ -717,6 +814,11 @@ export async function undoChatAction(
     }
     case "drop_investigation": {
       const r = await prisma.investigation.deleteMany({ where: { id: undo.investigationId, userId } });
+      return r.count > 0;
+    }
+    case "delete_workout": {
+      const r = await prisma.workoutLog.deleteMany({ where: { id: undo.workoutId, userId } });
+      if (r.count) await recomputeTodayScore(userId, timeZone).catch(() => null);
       return r.count > 0;
     }
   }

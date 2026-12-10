@@ -15,28 +15,21 @@ provider:
 {API_PUBLIC_URL}/api/integrations/{provider}/callback
 ```
 
-e.g. `https://api.kinextion.com/api/integrations/strava/callback`
+e.g. `https://api.kinextion.com/api/integrations/google_calendar/callback`
 
 ---
 
-## Fitness and sleep (auto-logging habits)
+## Don't register these: Strava, Spotify, Oura, WHOOP
 
-| Service | Env vars | What Kinextion reads | Logs habits like |
-|---|---|---|---|
-| Strava | `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` | Activities, totalled per day (minutes) | "Evening walk", "Run" |
-| Whoop | `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET` | Recovery (HRV, resting HR), workouts (minutes) | "Train" |
-| Oura | `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET` | Sleep score, daily steps | "8,000 steps" |
+Their developer terms, read on 2 December 2026, don't allow their data to be used by an AI app. The code for them exists and is **held**: `apps/api/src/lib/ai-data.ts` keeps it off, and adding keys doesn't turn it on. The reasons and links are in `docs/connected-phone-strategy.md`.
 
-How auto-logging works:
-- After each sync, a habit linked to that service is logged for today and yesterday when the reading counts.
+- Watches reach Kinextion through Apple Health instead.
+- Music opens in the person's own app. Nothing is read from it.
+- If a provider's terms change, read them in full, get a lawyer's view, then add it to the allow list with a test.
+
+How auto-logging works, for the sources that are allowed:
+- After each sync, a habit linked to a source is logged for today and yesterday when the reading counts.
 - It never overwrites a day the user logged or undid.
-- The Habits tab syncs linked services when it opens, at most every 15 minutes.
-
-**To check**
-- Strava: is there a limit on connected athletes before an app review? What does review need (screenshots, privacy policy, brand guidelines for "Powered by Strava")?
-- Whoop: is developer access open or by application? Is the `read:workout` scope available to us? The code uses `/developer/v2/…`; [v1 is no longer supported](https://developer.whoop.com/docs/developing/v1-v2-migration). Not yet tested against a real Whoop account.
-- Oura: do users need an active Oura membership for API data? Is `daily_activity` covered by the `daily` scope?
-- For each one: commercial-use terms, rate limits, and any rules on storing data (we keep daily totals, plus raw payloads for Strava).
 
 ## Calendars
 
@@ -51,16 +44,9 @@ How auto-logging works:
 - A second, separate switch in You → Calendar, "Let your guides see today's events", lets the guides read today's and tomorrow's titles and times live for a reply. Off by default and never stored. No new OAuth scope: `calendar.readonly` and `Calendars.Read` already cover it.
 
 **To check**
+- Google: do the Limited Use rules allow calendar data in a prompt to a third-party AI, for a feature the person turned on? Settle this before adding the keys.
 - Google: calendar read scopes are "sensitive". What does OAuth verification need, and how long does it take? Until it's verified, are we capped at a set number of test users?
 - Microsoft: multi-tenant app registration and publisher verification.
-
-## Music
-
-| Service | Env vars |
-|---|---|
-| Spotify | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` |
-
-**To check:** does development mode limit how many users can connect before an extension request?
 
 ## Voice
 
@@ -102,13 +88,16 @@ No partner deal or API fees: the phone reads its own health store.
 
 Built so far:
 - **The API:** `POST /api/integrations/device/{apple_health|health_connect}/connect` and `/ingest`. Ingest takes daily totals for the last week only (steps, workout minutes, sleep minutes) and runs auto-logging.
-- **The app:** `apps/mobile/lib/health.ts` defines the reader interface, auto-sync uses it when the Habits tab opens, Profile has a "Phone health" card, and a habit can link to "Steps from Apple Health" or "A workout in Apple Health".
+- **The app:** `apps/mobile/lib/health.ts` defines the reader interface. You has an Apple Health row with Connect, and tapping it once connected offers Disconnect, which also deletes the readings it sent. A habit can link to "Steps from Apple Health" or "A workout in Apple Health". Once connected, the last seven days are sent when the Habits tab opens, at most every 15 minutes, whether or not a habit is linked.
+- **iOS reader:** `apps/mobile/lib/apple-health.ios.ts`, using `@kingstinct/react-native-healthkit` (with `react-native-nitro-modules`). Read only: daily steps, workout minutes and sleep minutes. The permission sheet appears only when someone taps Connect on You or links a habit to Apple Health. `packages/shared/src/habits/health-days.ts` counts overlapping records once. The plugin block in `app.json` sets the HealthKit entitlement and `NSHealthShareUsageDescription`, with no write access and no background delivery.
 
-Still needed, at build time:
-1. Install the native packages, checked against the Expo version in use at the time: `@kingstinct/react-native-healthkit` (iOS) and `react-native-health-connect` with `expo-health-connect` (Android).
-2. Add their config plugins to `app.json`, including the HealthKit entitlement and `NSHealthShareUsageDescription`, plus the Android Health Connect permissions for steps, exercise and sleep.
-3. Write a small adapter per platform. Each one calls `registerHealthSource({ provider, requestAccess, readDays })` from `lib/health.ts` and returns daily totals. Nothing else in the app changes.
-4. Rebuild the dev client.
+Good to know:
+- Apple never says whether reading was allowed, only whether the person was asked. Saying no looks the same as having no data, so the row suggests checking the Health app when nothing comes back.
+- The module isn't in Expo Go. There the app says "Coming in the next app update".
+
+Still needed:
+1. **A real iPhone:** the HealthKit capability has to be on for `com.kinextion.app` in the Apple Developer account, and the provisioning profile regenerated. It needs the paid Apple Developer Program.
+2. **Android:** `react-native-health-connect` with `expo-health-connect`, its Health Connect permissions for steps, exercise and sleep, and an adapter that calls `registerHealthSource({ provider, hasAsked, requestAccess, readDays })`. Nothing else in the app changes.
 
 **To check**
 - App Store review rules for HealthKit apps: privacy policy wording, and no use of health data for advertising (we don't).

@@ -21,12 +21,15 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { DEMO_MODE, useAuth, useUser } from "../../lib/auth";
 
+import { useMe } from "../../components/Presence";
 import { TAB_BAR_CLEARANCE, Divider, Notice, Row, ScreenHeader, SectionTitle, TextLink, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { avatarPortrait } from "../../lib/avatar";
 import { useAppState } from "../../lib/store";
 import type { IntegrationProvider, IntegrationsList } from "../../services";
 import { CalendarDetailSwitch } from "../../components/CalendarDetailSwitch";
+import { LISTENING_APPS } from "@kinextion/shared";
+import { chooseListeningApp, useListeningApp } from "../../lib/listening";
 import { ConnectedMark, PhoneHealthRow } from "../../components/PhoneHealthRow";
 import { color, font, space } from "../../theme";
 
@@ -36,19 +39,11 @@ interface ProviderMeta {
   detail: string;
 }
 
-const FITNESS: ReadonlyArray<ProviderMeta> = [
-  { id: "strava", label: "Strava", detail: "Workouts and activity" },
-  { id: "whoop", label: "Whoop", detail: "Recovery, HRV, resting heart rate" },
-  { id: "oura", label: "Oura Ring", detail: "Sleep score and steps" },
-];
-
 /** Listed apart from fitness because what's read, and the disclosure, differ. */
 const CALENDARS: ReadonlyArray<ProviderMeta> = [
   { id: "google_calendar", label: "Google Calendar", detail: "When your day is booked, and where it isn't" },
   { id: "outlook_calendar", label: "Outlook Calendar", detail: "When your day is booked, and where it isn't" },
 ];
-
-const MUSIC: ReadonlyArray<ProviderMeta> = [{ id: "spotify", label: "Spotify", detail: "Recently played, for reading the mood of your space" }];
 
 const SETTINGS: ReadonlyArray<{ key: string; icon: keyof typeof Ionicons.glyphMap; label: string; route: string }> = [
   { key: "edit", icon: "person-outline", label: "Edit profile", route: "/settings/edit" },
@@ -67,12 +62,15 @@ export default function ProfileScreen() {
   const { user } = useUser();
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const connections = useConnections();
+  const listening = useListeningApp();
 
   // Best run in the loaded history, not today's, so a 40-day best doesn't
   // read as 0 the morning after one miss.
   const longestRun = habits.reduce((m, h) => Math.max(m, h.bestStreak), 0);
   const email = user?.primaryEmailAddress?.emailAddress;
-  const displayName = user?.firstName || email || "";
+  // What they asked to be called in setup, before whatever their sign-in says.
+  const me = useMe();
+  const displayName = me.firstName || email || "";
   const initial = displayName ? displayName[0]!.toUpperCase() : "K";
 
   useFocusEffect(
@@ -164,7 +162,7 @@ export default function ProfileScreen() {
           </Pressable>
           <View style={{ flex: 1, gap: 2 }}>
             <Txt variant="title" numberOfLines={1}>
-              {user?.firstName || "Welcome"}
+              {me.firstName || "Welcome"}
             </Txt>
             {email ? (
               <Txt variant="small" c={color.textMuted} numberOfLines={1}>
@@ -196,9 +194,8 @@ export default function ProfileScreen() {
         <SectionTitle>Health and fitness</SectionTitle>
         <Divider />
         <PhoneHealthRow />
-        <Providers list={FITNESS} connections={connections} />
         <Row title="Your data" detail="Every reading your connected apps have sent, charted" onPress={() => router.push("/metrics" as never)} divider={false} />
-        <Footnote>Kinextion reads what's already tracking you. Sleep from your ring is read alongside how the day actually went.</Footnote>
+        <Footnote>Strava, Oura, Whoop, Garmin and most watches can write to Apple Health, so one connection covers them.</Footnote>
 
         <SectionTitle>Calendar</SectionTitle>
         <Divider />
@@ -211,8 +208,13 @@ export default function ProfileScreen() {
 
         <SectionTitle>Music</SectionTitle>
         <Divider />
-        <Providers list={MUSIC} connections={connections} last />
-        <Footnote>Reads your recently played tracks. Nothing else about your account, and nothing is posted for you.</Footnote>
+        <Row
+          title="Where you listen"
+          detail={LISTENING_APPS.find((a) => a.id === listening)?.label ?? "Choose Spotify, Apple Music or YouTube Music"}
+          onPress={() => void chooseListeningApp()}
+          divider={false}
+        />
+        <Footnote>Kinextion opens your music app and reads nothing from it.</Footnote>
 
         {connections.error ? (
           <View style={{ marginTop: space.md }}>
@@ -318,10 +320,12 @@ function useConnections() {
     setBusy(provider);
     try {
       await work();
-      await refresh();
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : fallback);
     } finally {
+      // Whatever happened, show what the server now holds: a connection that
+      // was made but couldn't sync still exists, and should say so.
+      await refresh();
       setBusy(null);
     }
   };
@@ -339,13 +343,27 @@ function useConnections() {
         const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, Linking.createURL("integrations/callback"));
         if (result.type === "success") {
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          await api.syncIntegration(provider);
+          // Connected either way. If the first read fails, the row says so
+          // and offers another try; it isn't a failed connection.
+          await api.syncIntegration(provider).catch(() => undefined);
         }
       },
       "Couldn't connect. Try again."
     );
 
-  const sync = (provider: IntegrationProvider) => run(provider, () => api.syncIntegration(provider).then(() => {}), "Sync failed. Try again.");
+  // The server's reason is for the logs, not the person: it can be a raw provider error.
+  const sync = (provider: IntegrationProvider) =>
+    run(
+      provider,
+      () =>
+        api.syncIntegration(provider).then(
+          () => {},
+          () => {
+            throw new Error("Couldn't read it just now. Try again in a minute.");
+          }
+        ),
+      "Couldn't read it just now. Try again in a minute."
+    );
   const disconnect = (provider: IntegrationProvider) => run(provider, () => api.disconnectIntegration(provider).then(() => {}), "Couldn't disconnect. Try again.");
 
   return { data, busy, error, connect, sync, disconnect };
@@ -353,8 +371,12 @@ function useConnections() {
 
 type Connections = ReturnType<typeof useConnections>;
 
-function Providers({ list, connections, last }: { list: ReadonlyArray<ProviderMeta>; connections: Connections; last?: boolean }) {
+function Providers({ list: all, connections, last }: { list: ReadonlyArray<ProviderMeta>; connections: Connections; last?: boolean }) {
   const { data, busy, connect, sync, disconnect } = connections;
+  // A store build doesn't show a connection the server can't make yet (App
+  // Review 2.1: no placeholders). Development builds keep the row, marked
+  // "Not available yet", so it's clear what's left to set up.
+  const list = __DEV__ ? all : all.filter((p) => data?.available[p.id] !== false || data?.integrations.some((c) => c.provider === p.id));
 
   return (
     <>
@@ -374,7 +396,7 @@ function Providers({ list, connections, last }: { list: ReadonlyArray<ProviderMe
               ? `Synced ${timeAgo(connection.lastSyncedAt)}`
               : "Connected, not synced yet"
             : connection?.status === "error"
-              ? (connection.lastError ?? "Last sync failed")
+              ? "Connected, but couldn't read it. Tap to try again"
               : available
                 ? p.detail
                 : "Not available yet";

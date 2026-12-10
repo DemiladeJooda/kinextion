@@ -70,7 +70,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="community"
         options={{
-          title: "Community",
+          title: "Connect",
           tabBarIcon: ({ color: c, focused }) => <TabIcon name={focused ? "people" : "people-outline"} c={c} />,
         }}
       />

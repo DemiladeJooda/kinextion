@@ -12,7 +12,7 @@ import Link from "next/link";
 export default function LegalLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-white">
-      <header className="border-b border-slate-200">
+      <header>
         <div className="mx-auto max-w-3xl px-6 h-14 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-1.5 group" aria-label="Kinextion home">
             <span
@@ -41,6 +41,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
             </Link>
           </nav>
         </div>
+        <div className="kx-aurora-line" aria-hidden />
       </header>
 
       <main className="mx-auto max-w-3xl px-6 py-14">{children}</main>

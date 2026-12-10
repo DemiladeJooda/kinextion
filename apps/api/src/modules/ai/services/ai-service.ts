@@ -75,7 +75,7 @@ export function describeAIFailure(err: unknown): AIFailure {
  * a model suited to the category, inside the same call, so the user gets an
  * answer rather than a refusal. Haiku has no server-side fallback.
  */
-function requestFor(task: AITask) {
+export function requestFor(task: AITask) {
   const t = aiTask(task);
   return {
     model: t.model,
@@ -100,7 +100,7 @@ function toApiMessages(messages: ChatMessage[]): Anthropic.Beta.BetaMessageParam
   }));
 }
 
-function textOf(content: Anthropic.Beta.BetaContentBlock[]): string {
+export function textOf(content: Anthropic.Beta.BetaContentBlock[]): string {
   return content
     .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
     .map((b) => b.text)
@@ -206,6 +206,13 @@ export async function generateStructured<T>(params: {
   inputSchema: Record<string, unknown>;
   /** Overrides the task's budget, for unusually small or large replies. */
   maxTokens?: number;
+  /**
+   * Someone is watching the screen: give up on a stuck call after this many
+   * milliseconds and ask once more, rather than leave them waiting.
+   */
+  patienceMs?: number;
+  /** Thinks less than the task usually does, for a turn that needs speed more. */
+  effort?: "low";
 }): Promise<T> {
   const base = requestFor(params.task);
   const response = await anthropic.beta.messages.create({
@@ -217,10 +224,11 @@ export async function generateStructured<T>(params: {
     ),
     output_config: {
       ...base.output_config,
+      ...(params.effort ? { effort: params.effort } : {}),
       format: { type: "json_schema", schema: toStructuredSchema(params.inputSchema) as Record<string, unknown> },
     },
     messages: toApiMessages(params.messages),
-  });
+  }, params.patienceMs ? { timeout: params.patienceMs, maxRetries: 1 } : undefined);
   recordAIUsage(params.task, base.model, response);
 
   if (response.stop_reason === "refusal") throw new AIRefusalError();
@@ -355,11 +363,14 @@ export async function streamChatWithTools(params: {
     }
     if (final.stop_reason !== "tool_use") break;
 
-    history.push({ role: "assistant", content: final.content as Anthropic.Beta.BetaContentBlockParam[] });
-
     const calls = final.content.filter(
       (b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use"
     );
+    // Seen about once in a dozen live runs: "tool_use" with no tool to run.
+    // Sending back an empty message is refused, so keep what was said.
+    if (!calls.length) break;
+    history.push({ role: "assistant", content: final.content as Anthropic.Beta.BetaContentBlockParam[] });
+
     const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
     for (const call of calls) {
       let outcome: ToolRun;

@@ -56,8 +56,10 @@ export type AITier = keyof typeof AI_MODELS;
 export type AIEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export const AI_TASKS = {
-  /** Altheo and Kairo in conversation. Streamed, so a large budget is safe. */
-  chat: { tier: "deep", effort: "medium", maxTokens: 16000 },
+  /** Altheo and Kairo in conversation. Streamed, so a large budget is safe.
+   *  Low effort, measured 2 Dec 2026 on real prompts: first word usually in
+   *  1.2–1.5s against 2.5–5.5s at medium, with replies that read as well. */
+  chat: { tier: "deep", effort: "low", maxTokens: 16000 },
   /** Proposing habits from what Kinextion knows. */
   habitSuggest: { tier: "deep", effort: "medium", maxTokens: 12000 },
   /** Working a habit out in conversation. */
@@ -65,7 +67,8 @@ export const AI_TASKS = {
   /** Kairo finding the real reason, in onboarding. */
   whySession: { tier: "deep", effort: "medium", maxTokens: 6000 },
   /** Althea and the user agreeing on the first habit. */
-  habitNegotiate: { tier: "deep", effort: "medium", maxTokens: 6000 },
+  // Low on purpose: 3-6 s a turn against 8-15 s at medium, and the proposals read as well.
+  habitNegotiate: { tier: "deep", effort: "low", maxTokens: 6000 },
   /** "What would it take?" — reflect back, propose one change. */
   coach: { tier: "deep", effort: "medium", maxTokens: 8000 },
   /** The daily two-option micro-recommendation. */
@@ -80,6 +83,10 @@ export const AI_TASKS = {
    *  shown back every day, and Haiku 5.5 kept inventing reasons the user
    *  never gave (tested 23 Oct 2026). Runs once per habit edit, so it's cheap. */
   polish: { tier: "balanced", effort: "low", maxTokens: 2000 },
+  /** Writing up an exercise the library doesn't have, with web search. */
+  formLookup: { tier: "balanced", effort: "low", maxTokens: 10000 },
+  /** Does this avatar picture show the pose it was meant to? */
+  poseCheck: { tier: "balanced", effort: "low", maxTokens: 2000 },
   /** Folding old chat turns into a summary. */
   memorySummary: { tier: "light", effort: "low", maxTokens: 4000 },
 } as const satisfies Record<string, { tier: AITier; effort: AIEffort; maxTokens: number }>;
@@ -167,6 +174,50 @@ export const CHECKIN_TAGS = [
 
 export type CheckInTag = (typeof CHECKIN_TAGS)[number];
 
+/**
+ * Feeling words for the check-in's mood map, by where they sit on it.
+ *
+ * The map is the circumplex model of emotion (Russell, 1980): how pleasant a
+ * feeling is, across; how much energy it has, up. Where someone drops the dot
+ * narrows the words to the ones nearby, so "how do you feel?" becomes a short
+ * choice instead of a blank. A closed set, like CHECKIN_TAGS, so feelings
+ * count up into patterns over weeks. Stored in the same tags field.
+ */
+export const FEELINGS = {
+  /** Pleasant, high energy. */
+  bright: ["excited", "energised", "proud", "motivated", "hopeful", "playful"],
+  /** Pleasant, low energy. */
+  easy: ["calm", "content", "grateful", "relieved", "rested", "connected"],
+  /** Unpleasant, high energy. */
+  tense: ["anxious", "stressed", "frustrated", "angry", "overwhelmed", "restless"],
+  /** Unpleasant, low energy. */
+  heavy: ["tired", "sad", "lonely", "flat", "drained", "disappointed"],
+} as const;
+
+export type FeelingZone = keyof typeof FEELINGS;
+export type Feeling = (typeof FEELINGS)[FeelingZone][number];
+
+/** Which zone a point on the map falls in. Both axes 1–10; 5.5 is the middle. */
+export function feelingZone(pleasant: number, energy: number): FeelingZone {
+  const good = pleasant >= 5.5;
+  const high = energy >= 5.5;
+  return good ? (high ? "bright" : "easy") : high ? "tense" : "heavy";
+}
+
+/**
+ * The words to offer for a point: its own zone first, then, near a border,
+ * the neighbouring zone too, because "a bit tired but fine" is a real place.
+ */
+export function feelingsNear(pleasant: number, energy: number): Feeling[] {
+  const zone = feelingZone(pleasant, energy);
+  const words: Feeling[] = [...FEELINGS[zone]];
+  const nearX = Math.abs(pleasant - 5.5) < 1.5;
+  const nearY = Math.abs(energy - 5.5) < 1.5;
+  if (nearX) words.push(...FEELINGS[feelingZone(11 - pleasant, energy)].slice(0, 3));
+  if (nearY) words.push(...FEELINGS[feelingZone(pleasant, 11 - energy)].slice(0, 3));
+  return [...new Set(words)];
+}
+
 /** Cap on how many of the above one entry can carry — mirrors the schema. */
 export const MAX_CHECKIN_TAGS = 10;
 
@@ -245,6 +296,71 @@ export const SCORE_PERIOD_OPTIONS = [
     description: "Averages the year's daily scores so far. Resets every January.",
   },
 ] as const;
+
+// ─── Support tools ───────────────────────────────────────────────
+
+/**
+ * How far the guides go past talking: the "resources" counterpart to the tone
+ * and intensity dials. Someone who says scrolling is the problem may want the
+ * guide to help put a limit on the app, not only to talk about it.
+ *
+ * Honest about the phone: iOS lets an app set limits the person agreed to
+ * (Screen Time, through Apple's FamilyControls), never watch what they do
+ * inside other apps. See docs/support-tools.md for what's built and what
+ * waits on Apple's approval.
+ */
+export const SUPPORT_TOOLS_OPTIONS = [
+  {
+    value: "talk",
+    label: "Just talk",
+    description: "The guides stick to conversation. No settings, no suggestions about your phone.",
+  },
+  {
+    value: "suggest",
+    label: "Suggest tools",
+    description: "When it would help, a guide suggests one, like a time limit on an app, and shows you how to turn it on.",
+  },
+  {
+    value: "set_up",
+    label: "Set them up with me",
+    description: "Once you've agreed on one in conversation, the guide puts it in place for you. You can undo it any time.",
+  },
+] as const;
+
+export type SupportToolsLevel = (typeof SUPPORT_TOOLS_OPTIONS)[number]["value"];
+
+/**
+ * The tools a guide may reach for. `ready` says whether the app can do it
+ * today; the rest are designed and waiting on the native Screen Time module.
+ */
+export const SUPPORT_TOOL_KINDS = [
+  {
+    value: "app_limits",
+    label: "Time limits on apps",
+    description: "Say 15 minutes of Instagram a day, after you've talked it through.",
+    ready: false,
+  },
+  {
+    value: "quiet_hours",
+    label: "Quiet hours",
+    description: "Chosen apps locked at set times, like after 10pm or the first hour of the day.",
+    ready: false,
+  },
+  {
+    value: "adult_filter",
+    label: "Block adult websites",
+    description: "Uses Screen Time's web filter, so it works in Safari and other browsers.",
+    ready: false,
+  },
+  {
+    value: "reminders",
+    label: "Reminders at the right moment",
+    description: "A nudge at the time you said a habit happens.",
+    ready: true,
+  },
+] as const;
+
+export type SupportToolKind = (typeof SUPPORT_TOOL_KINDS)[number]["value"];
 
 // ─── Wearable metrics ────────────────────────────────────────────
 

@@ -64,6 +64,7 @@ export function useDemoAuth() {
   return {
     isLoaded: true,
     isSignedIn: s.signedIn,
+    userId: s.signedIn ? "cdemouser0001" : null,
     getToken: async () => "demo-token",
     signOut: async () => updateDemoSession({ signedIn: false }),
   };

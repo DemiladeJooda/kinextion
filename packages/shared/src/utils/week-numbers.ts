@@ -75,7 +75,8 @@ export function summarizeWeeks(readings: DailyReading[], today: string): Record<
 export interface WorkoutWeek {
   /** Sessions logged in the last seven days, and the seven before. */
   count: number;
-  previousCount: number;
+  /** Null when we weren't there to see last week, which isn't the same as none. */
+  previousCount: number | null;
 }
 
 export interface WeekInsight {
@@ -216,16 +217,18 @@ export function weekInsights(
     }
   }
 
-  if (workouts && (workouts.count > 0 || workouts.previousCount > 0)) {
-    const diff = workouts.count - workouts.previousCount;
+  if (workouts && (workouts.count > 0 || (workouts.previousCount ?? 0) > 0)) {
+    const diff = workouts.previousCount === null ? null : workouts.count - workouts.previousCount;
     const sessions = (n: number) => `${n} workout${n === 1 ? "" : "s"}`;
     out.push({
       metricType: "workout",
       text:
-        diff === 0
+        diff === null
+          ? `${sessions(workouts.count)} this week.`
+          : diff === 0
           ? `${sessions(workouts.count)} this week, matching last week.`
           : `${sessions(workouts.count)} this week, ${Math.abs(diff)} ${diff > 0 ? "more" : "fewer"} than last week.`,
-      weight: Math.abs(diff) * 0.8 + 0.3,
+      weight: Math.abs(diff ?? 0) * 0.8 + 0.3,
     });
   }
 

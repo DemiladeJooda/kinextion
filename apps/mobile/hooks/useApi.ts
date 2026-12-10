@@ -4,7 +4,7 @@
  * through every call site.
  */
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useAuth } from "@clerk/clerk-expo";
 import * as api from "../services";
 import { DEMO_MODE } from "../lib/demo/session";
@@ -18,12 +18,20 @@ export const useApi: () => Api = DEMO_MODE ? () => demoApi : useLiveApi;
 
 function useLiveApi() {
   const { getToken } = useAuth();
+  // clerk-expo's useAuth hands back a new getToken function on every render
+  // (it wraps clerk-react's stable one to cache the JWT). Keyed on it, this
+  // object changed every render too, and every screen that loads in
+  // useFocusEffect(useCallback(..., [api])) refetched after each state change:
+  // a request loop that hit the API's rate limit. Read the latest one through
+  // a ref so the object is built once.
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
 
   return useMemo(() => {
     const withToken = async <T>(
       fn: (token: string | null) => Promise<T>,
     ): Promise<T> => {
-      const token = await getToken();
+      const token = await getTokenRef.current();
       return fn(token);
     };
 
@@ -47,6 +55,7 @@ function useLiveApi() {
       restoreHabit: (id: string) =>
         withToken((token) => api.restoreHabit(token, id)),
       getVoice: () => withToken(api.getVoice),
+      lookUpForm: (query: string) => withToken((token) => api.lookUpForm(token, query)),
       generateAvatar: (input: api.AvatarRequest) => withToken((token) => api.generateAvatar(token, input)),
       whyTurn: (input: api.WhyTurnInput) => withToken((token) => api.whyTurn(token, input)),
       negotiateTurn: (input: api.NegotiateTurnInput) => withToken((token) => api.negotiateTurn(token, input)),
@@ -102,6 +111,8 @@ function useLiveApi() {
         withToken((token) => api.logWorkout(token, input)),
       listWorkouts: (limit?: number) =>
         withToken((token) => api.listWorkouts(token, limit)),
+      recordActivity: (input: Parameters<typeof api.recordActivity>[1]) =>
+        withToken((token) => api.recordActivity(token, input)),
 
       createMoodEntry: (input: api.CreateMoodEntryInput) =>
         withToken((token) => api.createMoodEntry(token, input)),
@@ -135,6 +146,7 @@ function useLiveApi() {
       getPeriodScore: () => withToken(api.getPeriodScore),
       getNearbyGroups: (params?: Parameters<typeof api.getNearbyGroups>[1]) =>
         withToken((token) => api.getNearbyGroups(token, params)),
+      getPlacements: () => withToken(api.getPlacements),
 
       listIntegrations: () => withToken(api.listIntegrations),
       startConnect: (provider: api.IntegrationProvider) =>
@@ -168,6 +180,14 @@ function useLiveApi() {
           api.chooseActiveCommunity(token, weekKey, communityId),
         ),
       listMyCommunities: () => withToken(api.listMyCommunities),
+      createCommunity: (input: { name: string; description?: string }) =>
+        withToken((token) => api.createCommunity(token, input)),
+      createInvite: (communityId: string) =>
+        withToken((token) => api.createInvite(token, communityId)),
+      previewInvite: (inviteToken: string) =>
+        withToken((token) => api.previewInvite(token, inviteToken)),
+      acceptInvite: (inviteToken: string) =>
+        withToken((token) => api.acceptInvite(token, inviteToken)),
       getCommunity: (id: string) =>
         withToken((token) => api.getCommunity(token, id)),
       getCommunityHistory: (id: string) =>
@@ -213,10 +233,16 @@ function useLiveApi() {
       ) => withToken((token) => api.addComment(token, responseId, input)),
       likeComment: (commentId: string, liked: boolean) =>
         withToken((token) => api.likeComment(token, commentId, liked)),
-      reportResponse: (
-        responseId: string,
-        input: { reason: string; note?: string },
-      ) => withToken((token) => api.reportResponse(token, responseId, input)),
+      reportResponse: (responseId: string, input: api.ReportBody) =>
+        withToken((token) => api.reportResponse(token, responseId, input)),
+      reportComment: (commentId: string, input: api.ReportBody) =>
+        withToken((token) => api.reportComment(token, commentId, input)),
+      blockAuthor: (target: { responseId: string } | { commentId: string }) =>
+        withToken((token) => api.blockAuthor(token, target)),
+      listBlocks: () => withToken(api.listBlocks),
+      unblock: (userId: string) => withToken((token) => api.unblock(token, userId)),
+      reportGuideReply: (input: Parameters<typeof api.reportGuideReply>[1]) =>
+        withToken((token) => api.reportGuideReply(token, input)),
       withdrawResponse: (responseId: string) =>
         withToken((token) => api.withdrawResponse(token, responseId)),
       getMyStanding: () => withToken(api.getMyStanding),
@@ -234,5 +260,5 @@ function useLiveApi() {
         },
       ) => withToken((token) => api.submitResponse(token, topicId, input)),
     };
-  }, [getToken]);
+  }, []);
 }

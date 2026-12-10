@@ -58,7 +58,7 @@ export function ResponsePlayer({
 
   if (!source) {
     return (
-      <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-white/10 bg-slate-900 text-sm text-slate-400">
+      <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] text-sm text-white/55">
         This recording is no longer available.
       </div>
     );
@@ -67,7 +67,7 @@ export function ResponsePlayer({
   return (
     <>
       {focused ? (
-        <div aria-hidden className="pointer-events-none fixed inset-0 z-0 bg-slate-950/70 transition-opacity" />
+        <div aria-hidden className="pointer-events-none fixed inset-0 z-0 bg-[#04050B]/75 transition-opacity" />
       ) : null}
       <div className="relative z-10">
         {source.kind === "video" ? (

@@ -15,6 +15,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { burstFrom } from "@/components/aurora/BurstLayer";
 import { track } from "@/lib/analytics";
 
 type Status = "idle" | "sending" | "done" | "error";
@@ -49,6 +50,7 @@ export function WaitlistForm({
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
   const seen = useRef(false);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (seen.current) return;
@@ -93,16 +95,17 @@ export function WaitlistForm({
       }
 
       setStatus("done");
+      burstFrom(box.current, 760);
       track("waitlist_submit", source);
     } catch {
       setStatus("error");
-      setMessage("Couldn't reach us — check your connection and try again.");
+      setMessage("Couldn't reach us. Check your connection and try again.");
       track("waitlist_error", source, { reason: "network" });
     }
   }
 
   return (
-    <div className={compact ? "w-full" : "w-full max-w-lg"}>
+    <div ref={box} className={compact ? "w-full" : "w-full max-w-lg"}>
       <AnimatePresence mode="wait">
         {status === "done" ? (
           <motion.div
@@ -120,7 +123,7 @@ export function WaitlistForm({
               You&apos;re on the list.
             </p>
             <p className="text-sm" style={{ color: soft }}>
-              We&apos;ll email {email.trim()} before we open the doors. Nothing else — no
+              We&apos;ll email {email.trim()} before we open the doors. Nothing else: no
               newsletter, no sharing your address.
             </p>
           </motion.div>

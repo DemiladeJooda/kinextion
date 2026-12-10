@@ -13,10 +13,10 @@
  * Althea. Either is one tap away.
  */
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -28,6 +28,7 @@ import { GuideAvatar, YouAvatar, useMe, type Me } from "../../components/Presenc
 import { askHref } from "../../components/GuideBrief";
 import { moodWord } from "../../components/MoodPicker";
 import { useAppState, type Habit } from "../../lib/store";
+import { lastActivity, type NotedActivity } from "../../lib/activity";
 import { color, guideColor, motion, space } from "../../theme";
 
 const ORDER: GuideId[] = ["altheo", "kairo"];
@@ -39,21 +40,39 @@ interface Context {
   hasHabits: boolean;
   mood: number | null;
   hour: number;
+  /** Something done in a tool lately, not yet logged as a workout. */
+  activity: NotedActivity | null;
+}
+
+/** Opening on what they just did in a tool, so logging it is one tap. */
+function followUp(a: NotedActivity, name: string): { line: string; ways: string[] } | null {
+  const said =
+    a.tool === "referee"
+      ? { line: `${name}you had the Referee out earlier. How was the game? I can log it as a workout.`, log: "Log the game as a workout" }
+      : a.tool === "plan"
+        ? { line: `${name}you were on “${a.detail ?? a.title}” earlier. How did the session go? Want me to log it?`, log: "Log today's session" }
+        : a.tool === "form"
+          ? { line: `${name}you were checking your form earlier. Good session? I can log it for you.`, log: "Log my workout" }
+          : null;
+  if (!said) return null;
+  return { line: said.line.charAt(0).toUpperCase() + said.line.slice(1), ways: [said.log, "It was harder than I expected", "Should I rest tomorrow?"] };
 }
 
 /** What each guide would say to you right now, and three ways in that fit. */
 function invitation(id: GuideId, c: Context): { line: string; ways: string[] } {
   const name = c.me.firstName ? `${c.me.firstName}, ` : "";
   if (id === "altheo") {
+    const after = c.activity ? followUp(c.activity, name) : null;
+    if (after) return after;
     const line = !c.hasHabits
       ? `${name}let's find one small thing you'd actually keep. Five minutes, out loud.`
       : c.next
-        ? `${name}${c.left === 1 ? "one thing" : `${c.left} things`} to go today. Want to make ${c.next.name.toLowerCase()} easier to start?`
+        ? `${name}you have ${c.left === 1 ? "one habit" : `${c.left} habits`} left today. Want to make “${c.next.name}” easier to start?`
         : `${name}today's done. Want to set tomorrow up so it's just as easy?`;
     return {
       line: line.charAt(0).toUpperCase() + line.slice(1),
       ways: [
-        c.next ? `Help me make ${c.next.name.toLowerCase()} easier` : "Help me pick my next habit",
+        c.next ? `Help me make “${c.next.name}” easier` : "Help me pick my next habit",
         "Should I train or rest today?",
         c.hour >= 17 ? "Plan tomorrow around my day" : "Fit a 20-minute session into today",
       ],
@@ -64,7 +83,7 @@ function invitation(id: GuideId, c: Context): { line: string; ways: string[] } {
   const line = low
     ? `${name}you said today's ${word}. Want to talk about it? No fixing unless you want it.`
     : c.me.identity
-      ? `${name}you said you want to be ${c.me.identity.replace(/\.$/, "")}. What's been getting in the way?`
+      ? `${name}you're ${c.me.identity.replace(/\.$/, "")}. What's blocking that this week?`
       : `${name}how are you, really? Not the quick answer.`;
   return {
     line: line.charAt(0).toUpperCase() + line.slice(1),
@@ -84,7 +103,13 @@ export default function GuidesScreen() {
   const due = habits.filter((h) => h.due);
   const open = due.filter((h) => h.todayState === null);
   const mood = checkIn?.mood ?? null;
-  const context: Context = { me, next: open[0] ?? null, left: open.length, hasHabits: habits.length > 0, mood, hour: localHour() };
+  const [activity, setActivity] = useState<NotedActivity | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      void lastActivity().then(setActivity);
+    }, [])
+  );
+  const context: Context = { me, next: open[0] ?? null, left: open.length, hasHabits: habits.length > 0, mood, hour: localHour(), activity };
 
   const [picked, setPicked] = useState<GuideId | null>(null);
   const selected: GuideId = picked ?? (mood !== null && mood <= 4 ? "kairo" : "altheo");
@@ -178,6 +203,9 @@ export default function GuidesScreen() {
               Your habits, check-ins, connected apps and what you&apos;ve told them, as set in You. Replies are written by Claude, an AI
               model made by Anthropic, which receives the context each reply uses. Nothing you say here is shared with your
               community.
+            </Small>
+            <Small title="If a reply is wrong or harmful">
+              Press and hold it to report it. Someone on the Kinextion team reads every report.
             </Small>
           </Fold>
         </View>

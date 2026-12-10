@@ -57,6 +57,8 @@ import {
   plannedReminders,
   shouldOfferToFade,
   today,
+  identityAfterWin,
+  identityHeadline,
   isDueOn,
   describeAmount,
   reviewWindow,
@@ -84,8 +86,6 @@ const PERIOD_LABEL: Record<"weekly" | "monthly" | "yearly", string> = {
   yearly: "This year",
 };
 
-const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-
 function dateLine(): string {
   return new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 }
@@ -97,11 +97,8 @@ function greeting(hour: number, name: string): string {
 }
 
 /** Where the day stands, in a few words, beside the ring. */
-function dayWords(opts: { dueCount: number; remaining: number }): string {
-  if (opts.dueCount === 0) return "Nothing due today.";
-  if (opts.remaining <= 0) return "That's everything for today.";
-  const n = opts.remaining < NUMBER_WORDS.length ? NUMBER_WORDS[opts.remaining] : String(opts.remaining);
-  return `${n} to go.`;
+function dayWords(remaining: number): string {
+  return remaining <= 0 ? "That's everything for today." : "Just your check-in left.";
 }
 
 export default function TodayScreen() {
@@ -120,6 +117,7 @@ export default function TodayScreen() {
     showStreaks,
     score,
     periodScore,
+    ready,
     checkIn,
     moodLogged,
     reflectionLogged,
@@ -347,9 +345,10 @@ export default function TodayScreen() {
             <Txt variant="display" accessibilityRole="header" style={{ marginTop: space.sm }}>
               {greeting(hourNow, me.firstName)}
             </Txt>
-            {me.identity ? (
+            {/* Who they said they are, in different words most days (see identity.ts). */}
+            {identityHeadline(me.identity, todayKey) ? (
               <Txt variant="body" c={color.textMuted} style={{ marginTop: space.xs, fontFamily: font.serifItalic, fontSize: 18, lineHeight: 25 }}>
-                Becoming {me.identity.replace(/\.$/, "")}.
+                {identityHeadline(me.identity, todayKey)}
               </Txt>
             ) : null}
 
@@ -368,7 +367,7 @@ export default function TodayScreen() {
               </Animated.View>
             ) : null}
 
-            {allHabits.length === 0 ? <NoHabitsYet onStart={openNew} /> : null}
+            {ready && allHabits.length === 0 ? <NoHabitsYet onStart={openNew} /> : null}
 
             {/* ── Your day: the ring, and what's next ─────────────────── */}
             {due.length > 0 ? (
@@ -378,16 +377,17 @@ export default function TodayScreen() {
                   {next ? (
                     <Animated.View key={next.id} entering={FadeInDown.duration(motion.normal)} style={{ gap: space.xs }}>
                       <Txt variant="small" c={color.textMuted}>
-                        {dayWords({ dueCount: due.length, remaining })} Next up
+                        Do this next
                       </Txt>
                       <Txt variant="title">{next.name}</Txt>
                       <HabitSubline habit={next} showStreaks={showStreaks} />
+                      <GoalLine habit={next} goal={me.goals[0]} onPress={() => openHabit(next.id)} />
                     </Animated.View>
                   ) : (
                     <>
-                      <Txt variant="title">{dayWords({ dueCount: due.length, remaining })}</Txt>
+                      <Txt variant="title">{dayWords(remaining)}</Txt>
                       <Txt variant="small" c={color.textMuted}>
-                        {remaining <= 0 ? "Whatever else you do today is extra." : "Just a check-in left."}
+                        {remaining <= 0 ? (identityAfterWin(me.identity, todayKey) ?? "Whatever else you do today is extra.") : "How are you feeling? It takes a few seconds."}
                       </Txt>
                     </>
                   )}
@@ -526,7 +526,8 @@ export default function TodayScreen() {
                   onConnect={() => router.push("/profile" as never)}
                   onAsk={(href) => router.push(href as never)}
                   score={
-                    periodScore?.average != null
+                    // A zero on someone's first day is a grade for nothing.
+                    periodScore?.average
                       ? { average: periodScore.average, label: PERIOD_LABEL[periodScore.period].toLowerCase(), today: score }
                       : null
                   }
@@ -629,9 +630,14 @@ function DayRing({ segments, remaining }: { segments: Segment[]; remaining: numb
       {allDone ? (
         <Ionicons name="checkmark" size={30} color={color.green} />
       ) : (
-        <Txt variant="figure" style={{ fontSize: 34, lineHeight: 38 }}>
-          {remaining}
-        </Txt>
+        <>
+          <Txt variant="figure" style={{ fontSize: 32, lineHeight: 34 }}>
+            {remaining}
+          </Txt>
+          <Txt variant="small" c={color.textMuted} style={{ lineHeight: 15 }}>
+            left today
+          </Txt>
+        </>
       )}
     </View>
   );
@@ -697,6 +703,29 @@ function HabitSubline({ habit, showStreaks }: { habit: Habit; showStreaks: boole
         </Txt>
       ) : null}
     </Txt>
+  );
+}
+
+/**
+ * What this small thing is for, once, on the next habit only. Their reason in
+ * their words if they gave one, otherwise the goal they came with. The habit's
+ * page, a tap away, has the whole path and the research behind it.
+ */
+function GoalLine({ habit, goal, onPress }: { habit: Habit; goal?: string; onPress: () => void }) {
+  const why = (habit.display.craving || habit.craving || goal || "").trim().replace(/[.!]+$/, "");
+  if (!why) return null;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={`What it's for: ${why}. See how it adds up`}
+      style={({ pressed }) => [{ marginTop: space.xs }, pressed && { opacity: 0.5 }]}
+    >
+      <Txt variant="small" c={categoryColor[habit.category]} numberOfLines={2} style={{ fontFamily: font.serifItalic, fontSize: 16, lineHeight: 21 }}>
+        {why}
+      </Txt>
+    </Pressable>
   );
 }
 

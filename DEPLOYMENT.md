@@ -67,7 +67,7 @@ Optional settings worth knowing:
 
 | Variable | Purpose |
 |---|---|
-| `ADMIN_USER_IDS` | Comma-separated Clerk user ids allowed to read `GET /api/admin/metrics?days=28` (the habits success measures) and `GET /api/admin/ai-costs?days=28` (what the guides cost, per user and per task; also `pnpm --filter @kinextion/api ai:costs`). Everyone else gets a 404 |
+| `ADMIN_USER_IDS` | Comma-separated Clerk user ids allowed to read `GET /api/admin/metrics?days=28` (the habits success measures) and `GET /api/admin/ai-costs?days=28` (what the guides cost, per user and per task; also `pnpm --filter @kinextion/api ai:costs`), `GET /api/admin/scaling?days=28` (usage against cost, with projections; also `usage:report`) and `GET /api/admin/reports` (content reports to review). Everyone else gets a 404. See `docs/testing-and-review.md` |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ALTHEO`, `ELEVENLABS_VOICE_KAIRO` | Premium voice for the guides. Without them, the phone's voice is used |
 | `GUIDANCE_DIR` | Only if the guidance notes live somewhere other than `apps/api/guidance` |
 | Provider keys | See `docs/integrations-checklist.md` |
@@ -211,6 +211,8 @@ Both stores gate on these. Status as of now:
 | Requirement | Status |
 |---|---|
 | In-app account deletion | **Done** — Profile → Delete account, cascading server-side delete |
+| Report and block (UGC and AI replies) | **Done** — see `docs/testing-and-review.md` |
+| Privacy policy and terms links in the app | **Done** — Privacy and data → Policies, and sign-up. They open `EXPO_PUBLIC_SITE_URL/privacy` and `/terms` |
 | Camera usage descriptions | **Done** — `NSCameraUsageDescription` et al. in `app.json` |
 | Encryption declaration | **Done** — `usesNonExemptEncryption: false` |
 | App icons | **You must add** — 1024×1024 `icon.png` + Android adaptive icon |

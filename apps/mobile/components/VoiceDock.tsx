@@ -26,6 +26,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Txt } from "./ui";
+import { ListenError } from "./ListenError";
 import { color, space, tint } from "../theme";
 
 export type VoiceState = "idle" | "listening" | "thinking" | "speaking";
@@ -118,9 +119,7 @@ export function VoiceDock({
     >
       <View style={{ minHeight: 22, paddingHorizontal: space.lg }} accessibilityLiveRegion="polite">
         {error ? (
-          <Txt variant="small" c={color.red} style={{ textAlign: "center" }}>
-            {error}
-          </Txt>
+          <ListenError error={error} />
         ) : partial ? (
           <Txt variant="body" style={{ textAlign: "center" }} numberOfLines={3}>
             {partial}

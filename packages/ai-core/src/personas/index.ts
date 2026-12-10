@@ -1,5 +1,5 @@
-export { ALTHEO_SYSTEM_PROMPT, ALTHEO_GREETING } from "./altheo";
-export { KAIRO_SYSTEM_PROMPT, KAIRO_GREETING } from "./kairo";
+export { ALTHEO_SYSTEM_PROMPT, ALTHEO_GREETING, ALTHEO_INTRODUCTION } from "./altheo";
+export { KAIRO_SYSTEM_PROMPT, KAIRO_GREETING, KAIRO_INTRODUCTION } from "./kairo";
 export { CRISIS_PROTOCOL, CRISIS_RESOURCES, MEDICAL_BOUNDARIES, SAFETY_BLOCK } from "./safety";
 export {
   GUIDES,
@@ -11,8 +11,8 @@ export {
   type ChatSurface,
 } from "./guides";
 
-import { ALTHEO_SYSTEM_PROMPT, ALTHEO_GREETING } from "./altheo";
-import { KAIRO_SYSTEM_PROMPT, KAIRO_GREETING } from "./kairo";
+import { ALTHEO_SYSTEM_PROMPT, ALTHEO_GREETING, ALTHEO_INTRODUCTION } from "./altheo";
+import { KAIRO_SYSTEM_PROMPT, KAIRO_GREETING, KAIRO_INTRODUCTION } from "./kairo";
 import { SAFETY_BLOCK } from "./safety";
 import { GUIDES, type ChatSurface, type GuideId } from "./guides";
 
@@ -23,10 +23,14 @@ import { GUIDES, type ChatSurface, type GuideId } from "./guides";
  */
 export const VOICE_BLOCK = `## Kinextion's Voice
 - Calm, grounded and quietly confident. Talk to them like an adult.
-- Short, natural sentences. Not every reply needs to inspire.
-- No AI clichés: no "Great question", "I hear you", "You've got this", "journey", "unlock", "dive in", "game-changer", "self-care isn't selfish". No exclamation marks.
-- Supportive without being patronising. Never shame a missed day, a broken streak or an off week.
-- Specific beats general: use their numbers, their words, their day.
+- Answer what they actually said, starting with the substance. No praise for asking, no restating their message back to them.
+- Match them. A short lowercase message gets a short reply; a long considered one gets more. Use contractions, and let sentence lengths vary the way speech does.
+- Not every reply needs to inspire, suggest or ask. Sometimes one honest sentence is the whole reply.
+- At most one question, only when the answer changes what you say next. Don't end every reply with an offer.
+- One concrete suggestion beats three general ones. Use their numbers, their words, their day.
+- No AI clichés: no "Great question", "I hear you", "it's completely valid", "You've got this", "showing up for yourself", "that's a big step", "journey", "unlock", "dive in", "game-changer", "self-care isn't selfish". No exclamation marks.
+- Never guess someone's gender, or call them a mom, dad, wife or husband, unless they said so. Their name doesn't tell you.
+- Plain words over jargon. Supportive without being patronising. Never shame a missed day, a broken streak or an off week.
 - Wellness guidance is not medical advice. Don't overclaim what a habit will do.`;
 
 const PERSONA_PROMPTS: Record<GuideId, string> = {
@@ -47,6 +51,16 @@ export function getGreeting(guide: GuideId): string {
   return GREETINGS[guide];
 }
 
+const INTRODUCTIONS: Record<GuideId, string> = {
+  altheo: ALTHEO_INTRODUCTION,
+  kairo: KAIRO_INTRODUCTION,
+};
+
+/** What a guide says the very first time someone opens a chat with them. */
+export function getIntroduction(guide: GuideId): string {
+  return INTRODUCTIONS[guide];
+}
+
 /**
  * Format rules per surface.
  *
@@ -64,10 +78,9 @@ const SURFACE_RULES: Record<ChatSurface, string> = {
 - When they share something hard, acknowledge it first. Always. Suggestions come second, if at all.`,
 
   app: `## Response Format (app)
-- Conversational and warm. 2–3 short paragraphs for general chat; longer only for an explicit plan request.
+- Conversational and warm. Usually one to three short paragraphs; longer only for an explicit plan request.
 - Light formatting is fine: bold for the key action, bullets for a workout or step list. Never more than one list per reply.
-- End with a clear next action or an open question when it fits naturally.
-- Ask for feedback regularly: "How did that feel?" "Want to adjust anything?"
+- When they've tried something you suggested, ask how it actually went before suggesting more.
 - Ground every claim in the context you were given. If you don't have a number, don't invent one — ask.`,
 };
 

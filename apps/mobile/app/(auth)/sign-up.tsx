@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useSignUp } from "../../lib/auth";
 import * as Haptics from "expo-haptics";
+import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown, FadeInRight } from "react-native-reanimated";
 
 import {
@@ -18,9 +19,12 @@ import {
 import { TestAccountButton } from "../../components/TestAccountButton";
 import { firstClerkError } from "../../lib/clerk-error";
 import { testAccountsEnabled } from "../../lib/test-account";
+import { LINKS, openPage } from "../../lib/links";
 import { color, space, tint } from "../../theme";
 
 const MIN_PASSWORD = 8;
+/** The youngest Kinextion is for, as the terms say. Asked, not verified (Apple 4.7.5 accepts a declared age). */
+const MIN_AGE = 13;
 
 export default function SignUpScreen() {
   const { signUp, setActive, isLoaded } = useSignUp();
@@ -32,6 +36,7 @@ export default function SignUpScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const fail = (err: unknown, fallback: string) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -39,7 +44,7 @@ export default function SignUpScreen() {
   };
 
   const onCreate = async () => {
-    if (!isLoaded || loading || !email || password.length < MIN_PASSWORD) return;
+    if (!isLoaded || loading || !email || password.length < MIN_PASSWORD || !agreed) return;
     setError(null);
     setLoading(true);
     try {
@@ -260,6 +265,43 @@ export default function SignUpScreen() {
                       {strength < 1 ? `At least ${MIN_PASSWORD} characters` : "Good to go"}
                     </Txt>
                   </View>
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setAgreed((a) => !a);
+                    }}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: agreed }}
+                    accessibilityLabel={`I'm at least ${MIN_AGE}, and I agree to the Terms of Use and Privacy Policy`}
+                    style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start", marginTop: space.xs }}
+                  >
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 6,
+                        borderWidth: 1.5,
+                        borderColor: agreed ? color.purple : color.border,
+                        backgroundColor: agreed ? color.purple : "transparent",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        marginTop: 1,
+                      }}
+                    >
+                      {agreed ? <Ionicons name="checkmark" size={15} color={color.bg} /> : null}
+                    </View>
+                    <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
+                      I&apos;m at least {MIN_AGE}, and I agree to the{" "}
+                      <Text style={{ color: color.purple, fontWeight: "700" }} onPress={() => openPage(LINKS.terms)} accessibilityRole="link">
+                        Terms of Use
+                      </Text>{" "}
+                      and{" "}
+                      <Text style={{ color: color.purple, fontWeight: "700" }} onPress={() => openPage(LINKS.privacy)} accessibilityRole="link">
+                        Privacy Policy
+                      </Text>
+                      . If I&apos;m under 18, a parent or guardian has agreed too.
+                    </Txt>
+                  </Pressable>
                   {error ? <Notice>{error}</Notice> : null}
                 </View>
 
@@ -268,7 +310,7 @@ export default function SignUpScreen() {
                   icon="arrow-forward"
                   onPress={onCreate}
                   loading={loading}
-                  disabled={!email || password.length < MIN_PASSWORD}
+                  disabled={!email || password.length < MIN_PASSWORD || !agreed}
                   accent={color.purple}
                   style={{ marginTop: space.xl }}
                 />

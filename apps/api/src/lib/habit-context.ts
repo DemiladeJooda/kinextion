@@ -22,6 +22,7 @@ import {
   type UserBackground,
 } from "@kinextion/shared";
 import { habitLogMaps, toScheduled } from "./score.js";
+import { aiAllowedProviders } from "./ai-data.js";
 import { computePatterns } from "./patterns.js";
 import { loadFactsForPrompt } from "./memory/store.js";
 import { clock, describeLifeSignals } from "./life-signals.js";
@@ -84,7 +85,7 @@ export async function buildHabitContext(
       take: 60,
     }),
     prisma.wearableMetric.findMany({
-      where: { userId, date: { gte: since } },
+      where: { userId, date: { gte: since }, provider: aiAllowedProviders },
       select: { metricType: true, value: true, unit: true, provider: true },
     }),
     loadFactsForPrompt(userId, 15).catch(() => [] as string[]),
@@ -102,6 +103,7 @@ export async function buildHabitContext(
     if (profile.displayName) lines.push(`- Name: ${profile.displayName}`);
     if (profile.fitnessLevel) lines.push(`- Fitness level: ${profile.fitnessLevel}`);
     if (goals.length) lines.push(`- Stated goals: ${goals.join(", ")}`);
+    if (profile.identityGoal) lines.push(`- Who they are, in their words: ${profile.identityGoal}`);
     if (profile.weeklyAvailability) {
       lines.push(`- Available: ${profile.weeklyAvailability} days a week`);
     }

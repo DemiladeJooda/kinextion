@@ -34,6 +34,9 @@ import {
   playResponse,
   reactToResponse,
   reportContent,
+  blockAuthor,
+  listBlocks,
+  unblock,
   setCommentLike,
 } from "./room.js";
 import {
@@ -391,6 +394,21 @@ export async function communityRoutes(app: FastifyInstance, options: CommunityRo
       return reply.status(201).send({ success: true, data });
     }
   );
+
+  app.post<{ Params: { id: string } }>("/responses/:id/block", { config: SOCIAL_WRITE_LIMIT }, async (request, reply) =>
+    reply.status(201).send({ success: true, data: await blockAuthor(deps, request.userId, { responseId: request.params.id }) })
+  );
+
+  app.post<{ Params: { id: string } }>("/comments/:id/block", { config: SOCIAL_WRITE_LIMIT }, async (request, reply) =>
+    reply.status(201).send({ success: true, data: await blockAuthor(deps, request.userId, { commentId: request.params.id }) })
+  );
+
+  app.get("/me/blocks", async (request) => ({ success: true, data: await listBlocks(deps, request.userId) }));
+
+  app.delete<{ Params: { userId: string } }>("/me/blocks/:userId", async (request) => ({
+    success: true,
+    data: await unblock(deps, request.userId, request.params.userId),
+  }));
 
   // ── Standing & chest ───────────────────────────────────────────
 

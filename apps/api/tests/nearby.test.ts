@@ -18,7 +18,7 @@ import { vi } from "vitest";
 
 const user = { id: "user_1", clerkId: "clerk_1", email: "test@example.com" };
 
-// Dallas and one Austin row, so the city filter has something to prove.
+// Dallas, a Plano suburb and one Austin row, so the city filter has something to prove.
 const GROUPS = [
   {
     id: "g1",
@@ -53,6 +53,22 @@ const GROUPS = [
     verifiedAt: new Date("2026-10-06"),
   },
   {
+    id: "g4",
+    name: "Plano Pacers",
+    category: "running",
+    description: "Plano club.",
+    address: "2201 Preston Rd, Plano, TX",
+    city: "Plano",
+    lat: 33.030084,
+    lng: -96.796701,
+    website: null,
+    phone: null,
+    schedule: "Tuesdays",
+    isFree: true,
+    sourceUrl: "https://example.com",
+    verifiedAt: new Date("2026-12-06"),
+  },
+  {
     id: "g3",
     name: "Some Austin Studio",
     category: "yoga",
@@ -81,9 +97,9 @@ vi.mock("@kinextion/database", () => ({
   prisma: {
     user: { findUnique: async () => user, create: async () => user },
     nearbyGroup: {
-      findMany: async ({ where }: { where: { city: string; category?: string } }) =>
+      findMany: async ({ where }: { where: { city: { in: string[] }; category?: string } }) =>
         GROUPS.filter(
-          (g) => g.city === where.city && (!where.category || g.category === where.category)
+          (g) => where.city.in.includes(g.city) && (!where.category || g.category === where.category)
         ),
     },
   },
@@ -111,6 +127,13 @@ describe("GET /api/nearby/groups", () => {
     const names = res.json().data.map((g: { name: string }) => g.name);
     expect(names).toContain("214 Run Club");
     expect(names).not.toContain("Some Austin Studio");
+  });
+
+  it("counts the suburbs as part of Dallas", async () => {
+    const names = (await getGroups("")).json().data.map((g: { name: string }) => g.name);
+    expect(names).toContain("Plano Pacers");
+    const plano = (await getGroups("?city=Plano")).json().data.map((g: { name: string }) => g.name);
+    expect(plano).toEqual(["Plano Pacers"]);
   });
 
   it("filters by category", async () => {

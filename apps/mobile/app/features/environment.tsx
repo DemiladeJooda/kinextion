@@ -1,8 +1,8 @@
 /**
- * Environment Design — your space, calibrated to your current state.
+ * Your space: how well a room suits what you want to do in it.
  *
- * The three modes mirror ENV_MODES on the website's How It Works page, so the
- * copy a user reads before downloading matches what they find inside.
+ * The person picks what they want the room for. Nothing here claims to know how
+ * their body is doing: the app can't measure that.
  *
  * The substance of the feature is the room scan: point the camera at where you
  * actually are, and `/api/vision` reads the light, the daylight, the screens,
@@ -38,39 +38,39 @@ import { color, radius, space, tint } from "../../theme";
 const MODES = [
   {
     id: "recovery",
-    label: "Recovery",
+    label: "Wind down",
     icon: "moon-outline",
     accent: color.amber,
-    trigger: "HRV low · elevated cortisol",
-    music: "Low Light — Sub Focus",
-    musicSub: "72 BPM · ambient",
-    light: "Warm 2700K · 30%",
+    trigger: "For the end of the day",
+    music: "Something slow and quiet",
+    musicSub: "around 70 beats a minute",
+    light: "Warm and dim",
     rationale:
-      "Your nervous system is already working. Warm, dim light and slow tempo tell it the day is over.",
+      "Warm, dim light and slow sound make it easier to let the day go.",
   },
   {
     id: "focus",
-    label: "Deep Focus",
+    label: "Focus",
     icon: "eye-outline",
     accent: color.blue,
-    trigger: "Deep work block on your calendar",
-    music: "Music For Airports — Brian Eno",
-    musicSub: "Ambient · no lyrics",
-    light: "Cool white 4500K · 65%",
+    trigger: "For work that needs your whole head",
+    music: "Ambient, or nothing",
+    musicSub: "no lyrics",
+    light: "Cool white, fairly bright",
     rationale:
-      "Lyrics compete for the same language circuits you're about to use. Cooler light holds alertness without the jitter.",
+      "Words in music compete with words on a page. Brighter, cooler light helps you stay alert.",
   },
   {
     id: "preworkout",
-    label: "Pre-Workout",
+    label: "Get moving",
     icon: "flash-outline",
     accent: color.green,
-    trigger: "HRV 74ms · sleep quality high",
-    music: "Power Hour — workout mix",
-    musicSub: "128 BPM · high energy",
-    light: "Daylight 6500K · 100%",
+    trigger: "For just before you train",
+    music: "Whatever makes you want to move",
+    musicSub: "around 130 beats a minute",
+    light: "As bright as you can",
     rationale:
-      "You've got the recovery to spend. Bright light and tempo above your resting cadence pull effort up with them.",
+      "Bright light and a quick beat make it easier to start.",
   },
 ] as const;
 
@@ -123,7 +123,7 @@ export default function EnvironmentScreen() {
           modeLabel: active.label,
           trigger: active.trigger,
           lightTarget: active.light,
-          audioTarget: `${active.music} — ${active.musicSub}`,
+          audioTarget: `${active.music}, ${active.musicSub}`,
         },
       });
       setReading(result);
@@ -141,7 +141,7 @@ export default function EnvironmentScreen() {
     <>
       <Stack.Screen
         options={{
-          title: "Environment Design",
+          title: "Your space",
           headerStyle: { backgroundColor: color.bg },
           headerShadowVisible: false,
           headerTintColor: color.teal,
@@ -170,10 +170,12 @@ export default function EnvironmentScreen() {
             }}
           >
             {cameraOpen && permission?.granted ? (
-              <CameraView ref={cameraRef} style={{ flex: 1, width: "100%" }} facing="back">
+              <>
+                <CameraView ref={cameraRef} style={{ position: "absolute", width: "100%", height: "100%" }} facing="back" />
                 <View
                   style={{
                     flex: 1,
+                    width: "100%",
                     padding: space.md,
                     justifyContent: "space-between",
                   }}
@@ -195,10 +197,10 @@ export default function EnvironmentScreen() {
                     c="#FFFFFF"
                     style={{ textAlign: "center", marginBottom: space.sm }}
                   >
-                    Point at where you&apos;ll actually be — desk, sofa, floor space
+                    Point at where you&apos;ll be: desk, sofa, floor
                   </Txt>
                 </View>
-              </CameraView>
+              </>
             ) : (
               <>
                 <Animated.View
@@ -266,8 +268,7 @@ export default function EnvironmentScreen() {
           {!permission?.granted ? (
             <Card style={{ marginTop: space.lg }}>
               <Txt variant="body" c={color.textMuted}>
-                Camera access lets Kinextion read your actual room instead of guessing at a generic
-                one.
+                One photo of your room, so the advice is about yours. Claude reads it and it isn't kept.
               </Txt>
               <Button
                 label="Allow camera"
@@ -286,7 +287,7 @@ export default function EnvironmentScreen() {
               }}
             >
               <Button
-                label={scanning ? "Reading…" : "Scan this room"}
+                label={scanning ? "Reading…" : "Take the photo"}
                 icon="scan-outline"
                 accent={active.accent}
                 loading={scanning}
@@ -302,7 +303,7 @@ export default function EnvironmentScreen() {
             </View>
           ) : (
             <Button
-              label={reading ? "Scan again" : "Scan my room"}
+              label={reading ? "Look again" : "Look at my room"}
               icon="camera-outline"
               accent={active.accent}
               onPress={() => {
@@ -333,16 +334,16 @@ export default function EnvironmentScreen() {
                 <Ionicons name="bulb-outline" size={17} color={color.textMuted} />
                 <View style={{ flex: 1 }}>
                   <Txt variant="bodyStrong" c={color.textMuted}>
-                    Targets for {active.label}
+                    What we're aiming for
                   </Txt>
                   <Txt variant="small" c={color.textFaint} style={{ marginTop: 4 }}>
                     Light: {active.light}
                   </Txt>
                   <Txt variant="small" c={color.textFaint}>
-                    Audio: {active.music} · {active.musicSub}
+                    Sound: {active.music}, {active.musicSub}
                   </Txt>
                   <Txt variant="small" c={color.textMuted} style={{ marginTop: space.md }}>
-                    Scan the room to find out how far it is from these — and what to change first.
+                    Take one photo of the room and find out what to change first.
                   </Txt>
                 </View>
               </View>
@@ -369,7 +370,7 @@ function RoomReading({
       <Card style={{ marginTop: space.lg }} accent={color.amber}>
         <Txt variant="small" c={color.textMuted}>
           {reading.framing ??
-            "Couldn't read the room from that shot — try more of the space in frame."}
+            "Couldn't read the room from that photo. Try getting more of it in."}
         </Txt>
       </Card>
     );
@@ -380,10 +381,10 @@ function RoomReading({
 
   const rows: Array<[string, string, keyof typeof Ionicons.glyphMap]> = [
     ["Brightness", reading.reading.brightness, "sunny-outline"],
-    ["Colour temp", reading.reading.colourTemp, "thermometer-outline"],
+    ["Light colour", reading.reading.colourTemp, "thermometer-outline"],
     ["Daylight", reading.reading.daylight, "partly-sunny-outline"],
     ["Screens", reading.reading.screens, "tv-outline"],
-    ["In your sightline", reading.reading.clutter, "eye-outline"],
+    ["In your line of sight", reading.reading.clutter, "eye-outline"],
   ];
 
   return (
@@ -392,7 +393,7 @@ function RoomReading({
       <Card style={{ marginTop: space.lg }} accent={scoreColor}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.lg }}>
           <View style={{ alignItems: "center", width: 58 }}>
-            <Txt variant="display" c={scoreColor} style={{ fontSize: 38 }}>
+            <Txt variant="display" c={scoreColor} style={{ fontSize: 38, lineHeight: 46 }}>
               {score}
             </Txt>
             <Txt variant="small" c={color.textFaint} style={{ fontSize: 10 }}>
@@ -400,7 +401,7 @@ function RoomReading({
             </Txt>
           </View>
           <View style={{ flex: 1 }}>
-            <Label c={scoreColor}>This room for {modeLabel}</Label>
+            <Label c={scoreColor}>This room, for: {modeLabel.toLowerCase()}</Label>
             <Txt variant="small" c={color.textMuted} style={{ marginTop: space.sm }}>
               {reading.fitWhy}
             </Txt>
@@ -444,7 +445,7 @@ function RoomReading({
             <View style={{ flexDirection: "row", gap: space.md }}>
               <Ionicons name="checkmark-circle" size={17} color={color.green} />
               <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
-                Nothing worth changing. This room already suits {modeLabel.toLowerCase()} — start.
+                Nothing worth changing. This room already works for that.
               </Txt>
             </View>
           </Card>
@@ -456,7 +457,7 @@ function RoomReading({
       </View>
 
       <Txt variant="small" c={color.textFaint} style={{ marginTop: space.lg, fontSize: 11 }}>
-        Read from one photo, which is dropped immediately — nothing from your camera is stored.
+        Read from one photo by Claude. We don't keep it.
       </Txt>
     </Animated.View>
   );

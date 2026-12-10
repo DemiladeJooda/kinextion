@@ -17,10 +17,12 @@ import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 import { isDueOn, localDateKey } from "@kinextion/shared";
 import { loadDashboard, type DashboardData } from "@/lib/data-api";
+import { AppShell } from "@/components/navigation/AppShell";
+import { Burst } from "@/components/aurora/Burst";
 import { TimeZoneSync } from "@/components/dashboard/TimeZoneSync";
 
 export const metadata: Metadata = {
-  title: "Today — Kinextion",
+  title: "Today · Kinextion",
 };
 
 /** Personal and changes through the day; never prerender it. */
@@ -28,8 +30,8 @@ export const dynamic = "force-dynamic";
 
 const CATEGORY_COLOR: Record<string, string> = {
   physical: "#00C47A",
-  mental: "#3B82F6",
-  emotional: "#A855F7",
+  mental: "#60A5FA",
+  emotional: "#C084FC",
   spiritual: "#0ABAB5",
 };
 
@@ -45,36 +47,22 @@ export default async function DashboardPage() {
   const name = data.profile?.profile?.displayName;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-4xl px-6 h-14 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-1.5" aria-label="Kinextion home">
-            <span
-              className="font-extrabold text-lg leading-none"
-              style={{
-                backgroundImage: "linear-gradient(135deg, #00C47A 0%, #0ABAB5 100%)",
-                WebkitBackgroundClip: "text",
-                backgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                color: "transparent",
-              }}
-            >
-              K
-            </span>
-            <span className="text-[15px] font-bold tracking-[-0.01em] text-slate-900">
-              Kinextion
-            </span>
+    <AppShell
+      width="reading"
+      actions={
+        <>
+          <Link href="/community" className="text-sm text-white/70 transition-colors hover:text-white">
+            Your week
           </Link>
           <UserButton appearance={{ elements: { avatarBox: "w-8 h-8" } }} />
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl px-6 py-10">
+        </>
+      }
+    >
         <div className="mb-8">
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-3xl font-extrabold tracking-tight text-white">
             {name ? `Hey, ${name}.` : "Today"}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-white/55 mt-1">
             {new Date(`${data.today}T12:00:00Z`).toLocaleDateString("en-US", {
               weekday: "long",
               month: "long",
@@ -86,8 +74,7 @@ export default async function DashboardPage() {
         <TimeZoneSync current={data.timeZone} />
 
         {data.unreachable ? <Unreachable /> : <Body data={data} />}
-      </main>
-    </div>
+    </AppShell>
   );
 }
 
@@ -121,10 +108,10 @@ function Body({ data }: { data: DashboardData }) {
         <div className="flex items-center gap-6">
           <ScoreDial value={score?.overallScore ?? null} />
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.12em] text-slate-400 mb-1">
+            <p className="text-xs uppercase tracking-[0.12em] text-white/50 mb-1">
               Kinextion Score
             </p>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm text-white/70 leading-relaxed">
               {score === null
                 ? "No score yet today."
                 : done === 0 && !breakdown?.moodCheckedIn
@@ -139,7 +126,7 @@ function Body({ data }: { data: DashboardData }) {
         </div>
 
         {breakdown ? (
-          <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="mt-6 pt-5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Component label="Habits" done={done > 0} detail={`${done}/${habits.length}`} />
             <Component label="Workout" done={breakdown.workoutLogged} />
             <Component label="Check-in" done={breakdown.moodCheckedIn} />
@@ -151,11 +138,11 @@ function Body({ data }: { data: DashboardData }) {
       {/* ── Recommendation ────────────────────────────────────────── */}
       {data.recommendation ? (
         <Card>
-          <p className="text-xs uppercase tracking-[0.12em] text-slate-400 mb-3">
+          <p className="text-xs uppercase tracking-[0.12em] text-white/50 mb-3">
             Today&apos;s one thing
           </p>
           <p
-            className="text-lg font-semibold text-slate-900"
+            className="text-lg font-semibold text-white"
             style={
               data.recommendation.acted
                 ? { textDecorationLine: "line-through", opacity: 0.5 }
@@ -165,7 +152,7 @@ function Body({ data }: { data: DashboardData }) {
             {data.recommendation.content}
           </p>
           {data.recommendation.context ? (
-            <p className="mt-2 text-sm text-slate-500 leading-relaxed">
+            <p className="mt-2 text-sm text-white/55 leading-relaxed">
               {data.recommendation.context}
             </p>
           ) : null}
@@ -180,30 +167,30 @@ function Body({ data }: { data: DashboardData }) {
       {/* ── Habits ────────────────────────────────────────────────── */}
       <Card>
         <div className="flex items-baseline justify-between mb-4">
-          <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Habits</p>
+          <p className="text-xs uppercase tracking-[0.12em] text-white/50">Habits</p>
           {habits.length > 0 ? (
-            <p className="text-xs text-slate-400 tabular-nums">
+            <p className="text-xs text-white/50 tabular-nums">
               {done} / {habits.length}
             </p>
           ) : null}
         </div>
 
         {habits.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No habits yet. Build your first one in the app — it can suggest some from what it
+          <p className="text-sm text-white/55">
+            No habits yet. Build your first one in the app. It can suggest some from what it
             already knows, or work them out with you in conversation.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-white/10">
             {habits.map((habit) => {
               const complete = doneIds.has(habit.id);
               const accent = CATEGORY_COLOR[habit.category] ?? "#94A3B8";
               return (
                 <li key={habit.id} className="flex items-center gap-3 py-3">
                   <span
-                    className="grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 text-[11px] font-bold text-white"
+                    className="grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 text-[11px] font-bold text-[#05070F]"
                     style={{
-                      borderColor: complete ? accent : "#CBD5E1",
+                      borderColor: complete ? accent : "rgba(255,255,255,0.28)",
                       background: complete ? accent : "transparent",
                     }}
                     aria-hidden="true"
@@ -212,17 +199,17 @@ function Body({ data }: { data: DashboardData }) {
                   </span>
                   <span
                     className={`flex-1 text-sm ${
-                      complete ? "text-slate-400 line-through" : "text-slate-800"
+                      complete ? "text-white/50 line-through" : "text-white/90"
                     }`}
                   >
                     {habit.name}
                     {habit.cue ? (
-                      <span className="block text-xs text-slate-400 mt-0.5">{habit.cue}</span>
+                      <span className="block text-xs text-white/50 mt-0.5">{habit.cue}</span>
                     ) : null}
                   </span>
                   <span
                     className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-                    style={{ color: accent, background: `${accent}1A` }}
+                    style={{ color: accent, background: `${accent}26` }}
                   >
                     {CATEGORY_LABEL[habit.category] ?? habit.category}
                   </span>
@@ -235,12 +222,12 @@ function Body({ data }: { data: DashboardData }) {
 
       {/* ── Check-in ──────────────────────────────────────────────── */}
       <Card>
-        <p className="text-xs uppercase tracking-[0.12em] text-slate-400 mb-3">
+        <p className="text-xs uppercase tracking-[0.12em] text-white/50 mb-3">
           Today&apos;s check-in
         </p>
         {data.checkIn?.entry ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
+            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/80">
               <span>
                 Mood <strong className="tabular-nums">{data.checkIn.entry.mood}</strong>/10
               </span>
@@ -261,7 +248,7 @@ function Body({ data }: { data: DashboardData }) {
                 {data.checkIn.entry.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs text-slate-500"
+                    className="rounded-full border border-white/10 px-2.5 py-0.5 text-xs text-white/55"
                   >
                     {tag}
                   </span>
@@ -272,18 +259,18 @@ function Body({ data }: { data: DashboardData }) {
             {/* The entries themselves stay on the phone. Rendering a journal
                 into a browser tab someone left open on a shared desk is not a
                 convenience worth adding. */}
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-white/50">
               {data.checkIn.reflectionDone
-                ? "Journal and gratitude written — they stay in the app."
+                ? "Journal and gratitude written. They stay in the app."
                 : "No reflection written yet today."}
             </p>
           </div>
         ) : (
-          <p className="text-sm text-slate-500">Not checked in yet today.</p>
+          <p className="text-sm text-white/55">Not checked in yet today.</p>
         )}
       </Card>
 
-      <p className="pt-2 text-center text-xs text-slate-400">
+      <p className="pt-2 text-center text-xs text-white/50">
         This is a read-only view of today. Logging, chatting with your guides and everything else
         happens in the Kinextion app.
       </p>
@@ -294,9 +281,9 @@ function Body({ data }: { data: DashboardData }) {
 function Unreachable() {
   return (
     <Card>
-      <p className="text-base font-semibold text-slate-900">Can&apos;t reach your data right now</p>
-      <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-        You&apos;re signed in, but the Kinextion API didn&apos;t answer. Nothing is lost — try
+      <p className="text-base font-semibold text-white">Can&apos;t reach your data right now</p>
+      <p className="mt-2 text-sm text-white/70 leading-relaxed">
+        You&apos;re signed in, but the Kinextion API didn&apos;t answer. Nothing is lost. Try
         again in a moment, or open the app.
       </p>
     </Card>
@@ -305,7 +292,7 @@ function Unreachable() {
 
 function Card({ children }: { children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <section className="rounded-2xl border border-white/10 bg-white/[0.045] p-6">
       {children}
     </section>
   );
@@ -316,12 +303,12 @@ function Component({ label, done, detail }: { label: string; done: boolean; deta
     <div className="flex items-center gap-2">
       <span
         className="h-2 w-2 shrink-0 rounded-full"
-        style={{ background: done ? "#00C47A" : "#CBD5E1" }}
+        style={{ background: done ? "#00C47A" : "rgba(255,255,255,0.28)" }}
         aria-hidden="true"
       />
-      <span className="text-xs text-slate-500">
+      <span className="text-xs text-white/55">
         {label}
-        {detail ? <span className="text-slate-400 tabular-nums"> {detail}</span> : null}
+        {detail ? <span className="text-white/50 tabular-nums"> {detail}</span> : null}
       </span>
     </div>
   );
@@ -337,13 +324,21 @@ function ScoreDial({ value }: { value: number | null }) {
 
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} aria-hidden="true">
+      <Burst size={230} delay={0.35} />
+      <svg width={size} height={size} aria-hidden="true" className="relative">
+        <defs>
+          <linearGradient id="kx-score" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#A855F7" />
+            <stop offset="50%" stopColor="#0ABAB5" />
+            <stop offset="100%" stopColor="#00C47A" />
+          </linearGradient>
+        </defs>
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#E2E8F0"
+          stroke="rgba(255,255,255,0.12)"
           strokeWidth={stroke}
         />
         {value !== null ? (
@@ -352,7 +347,7 @@ function ScoreDial({ value }: { value: number | null }) {
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke="#00C47A"
+            stroke="url(#kx-score)"
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={circumference}
@@ -362,7 +357,7 @@ function ScoreDial({ value }: { value: number | null }) {
         ) : null}
       </svg>
       <div className="absolute inset-0 grid place-items-center">
-        <span className="text-2xl font-extrabold tabular-nums text-slate-900">
+        <span className="text-2xl font-extrabold tabular-nums text-white">
           {value ?? "—"}
         </span>
       </div>

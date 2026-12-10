@@ -29,12 +29,14 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import type { HabitOption, HabitProposal, HelpStyleId, SessionTurn } from "@kinextion/shared";
+import { sessionContext, type HabitOption, type HabitProposal, type HelpStyleId, type NegotiateTurnResult, type SessionTurn, type InvolvementId } from "@kinextion/shared";
 
 import { Button, Divider, Txt } from "../ui";
 import { useApi } from "../../hooks/useApi";
+import { markMet } from "../../lib/guides-met";
 import { color, font, guideColor, radius, space, tint } from "../../theme";
-import { AnswerDock, GuideName, LiveOrb, useGuideVoice, type StagePhase } from "./voice-stage";
+import { AnswerDock, GuideLine, GuideName, LiveOrb, useGuideVoice, useKeyboardUp, type StagePhase } from "./voice-stage";
+import { HabitStory, pathSteps } from "../HabitPath";
 
 const ACCENT = guideColor.altheo;
 
@@ -58,7 +60,13 @@ export function HabitNegotiation({
   routine,
   obstacles,
   helpStyle,
+  helpStyleOwn,
+  involvement,
   coreWhy,
+  said,
+  identity,
+  category,
+  opening,
   submitting,
   onCommit,
   onSkip,
@@ -69,7 +77,19 @@ export function HabitNegotiation({
   routine?: string;
   obstacles: string[];
   helpStyle?: HelpStyleId;
+  /** How they asked to be helped, in their own words. */
+  helpStyleOwn?: string;
+  /** How far they'll let the guides in. */
+  involvement?: InvolvementId;
   coreWhy?: string;
+  /** "someone who…", from Becoming, when they gave one. */
+  identity?: string;
+  /** The habit's part of life, so the research shown fits it. */
+  category?: string;
+  /** What they told Kairo, so she knows the story behind the reason. */
+  said?: string[];
+  /** Althea's first turn, already on its way when this screen opens. */
+  opening?: Promise<NegotiateTurnResult | null>;
   submitting: boolean;
   onCommit: (proposal: HabitProposal) => void;
   onSkip: () => void;
@@ -93,17 +113,17 @@ export function HabitNegotiation({
     setThinking(true);
     setNotice(null);
     try {
-      const r = await api.negotiateTurn({
-        name,
-        area,
-        specifics,
-        routine,
-        obstacles,
+      const early = turns.current.length === 0 ? await opening : null;
+      const r = early ?? await api.negotiateTurn({
+        ...sessionContext({ name, area, specifics, routine, obstacles, turns: turns.current }),
         helpStyle,
+        ...(helpStyleOwn ? { helpStyleOwn } : {}),
+        ...(involvement ? { involvement } : {}),
         coreWhy,
-        turns: turns.current,
+        said,
         ...(current.current ? { proposal: current.current } : {}),
       });
+      markMet("altheo");
       if (r.options?.length && !current.current) setOptions(r.options);
       if (r.proposal) {
         current.current = r.proposal;
@@ -117,13 +137,14 @@ export function HabitNegotiation({
       speak(r.say, () => {
         if (!r.agreed && talking.current) void listener.start();
       });
-    } catch {
+    } catch (err) {
+      if (__DEV__) console.warn("[habit negotiation]", err);
       setThinking(false);
       if (!line) setLine("Where would you like to start? Say it however it comes.");
       setNotice("Lost the connection for a second. Say that again?");
       turns.current.pop();
     }
-  }, [api, area, coreWhy, helpStyle, line, listener, name, obstacles, routine, speak, specifics]);
+  }, [api, area, coreWhy, helpStyle, helpStyleOwn, involvement, line, listener, name, obstacles, opening, routine, said, speak, specifics]);
 
   useEffect(() => {
     void ask();
@@ -166,12 +187,16 @@ export function HabitNegotiation({
 
   const phase: StagePhase = listener.state === "listening" ? "listening" : thinking || listener.state === "transcribing" ? "thinking" : speaking ? "speaking" : "idle";
 
+  const keyboardUp = useKeyboardUp();
+
   if (agreed && proposal) {
     return (
       <Commitment
         name={name}
         proposal={proposal}
         coreWhy={coreWhy}
+        identity={identity}
+        category={category}
         submitting={submitting}
         onCommit={() => {
           hush();
@@ -181,7 +206,7 @@ export function HabitNegotiation({
     );
   }
 
-  const compact = proposal !== null || options.length > 0;
+  const compact = keyboardUp || proposal !== null || options.length > 0;
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, paddingHorizontal: space.gutter, paddingBottom: space.lg }}>
@@ -202,14 +227,12 @@ export function HabitNegotiation({
         </Pressable>
       </View>
 
-      <LiveOrb phase={phase} volume={listener.volume} accent={ACCENT} size={compact ? 56 : 112} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Althea"} />
+      <LiveOrb phase={phase} volume={listener.volume} accent={ACCENT} size={keyboardUp ? 40 : compact ? 56 : 112} onPress={canListen ? onOrb : undefined} label={phase === "listening" ? "Stop listening" : "Talk to Althea"} />
 
       <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {line ? (
           <Animated.View key={line} entering={FadeIn.duration(550)}>
-            <Txt variant={compact ? "heading" : "title"} style={{ textAlign: "center", fontWeight: compact ? "500" : undefined }} accessibilityRole="header">
-              {line}
-            </Txt>
+            <GuideLine line={line} compact={keyboardUp} small={compact} />
           </Animated.View>
         ) : null}
 
@@ -314,9 +337,9 @@ function WorstDay({ tiny, disabled, onEasy, onYes, onUnsure }: { tiny: string; d
   ];
   return (
     <View style={{ marginTop: space.xxl }}>
-      <Txt variant="heading">On your worst day this week, could you still {lowerFirst(tiny)}?</Txt>
-      <Txt variant="small" c={color.textMuted} style={{ marginTop: space.xs }}>
-        If the small version survives a bad day, the habit does too.
+      <Txt variant="heading">On your worst day this week, could you still do this much?</Txt>
+      <Txt variant="body" c={color.textMuted} style={{ marginTop: space.xs }}>
+        {tiny}
       </Txt>
       <View style={{ marginTop: space.md }}>
         {answers.map((a, i) => (
@@ -458,12 +481,16 @@ function Commitment({
   name,
   proposal,
   coreWhy,
+  identity,
+  category,
   submitting,
   onCommit,
 }: {
   name: string;
   proposal: HabitProposal;
   coreWhy?: string;
+  identity?: string;
+  category?: string;
   submitting: boolean;
   onCommit: () => void;
 }) {
@@ -472,7 +499,7 @@ function Commitment({
   const promise = `${proposal.anchor}, I'll ${lowerFirst(proposal.tiny)}.`;
 
   const next = [
-    { key: "nudge", text: `We'll nudge you at the moment it matters: ${lowerFirst(proposal.anchor)}.` },
+    { key: "nudge", text: `We'll nudge you at the moment you chose: “${proposal.anchor}.”` },
     { key: "miss", text: "Miss a day and nothing resets. We'll ask what got in the way and change the plan." },
     { key: "why", text: "Your reason stays. On a hard day, we'll say it back to you." },
   ];
@@ -486,12 +513,19 @@ function Commitment({
         <Txt variant="display" style={{ marginTop: space.md }} accessibilityRole="header">
           {promise}
         </Txt>
-        {coreWhy ? (
-          <Txt variant="body" c={color.textMuted} style={{ marginTop: space.lg, fontFamily: font.serifItalic, fontSize: 19, lineHeight: 26 }}>
-            {coreWhy}
-          </Txt>
-        ) : null}
       </Animated.View>
+
+      {/* Before the promise: where this small thing leads, and why that's believable. */}
+      {held ? null : (
+        <View style={{ marginTop: space.section }}>
+          <HabitStory
+            habit={{ ...proposal, category }}
+            steps={pathSteps({ tiny: proposal.tiny, name: proposal.name, days: daysLabel(proposal.daysPerWeek).toLowerCase(), identity: identity ? `I'm ${identity}` : null, why: coreWhy })}
+            accent={ACCENT}
+            delay={400}
+          />
+        </View>
+      )}
 
       {held ? (
         <Animated.View entering={FadeInUp.duration(500)} style={{ marginTop: space.section }}>

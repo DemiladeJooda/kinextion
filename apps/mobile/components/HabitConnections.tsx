@@ -17,7 +17,8 @@ import { AUTO_LOG_OPTIONS, PROVIDER_LABEL, type AutoLog, type CommunityDetail } 
 import { Chip, Divider, Txt } from "./ui";
 import { useApi } from "../hooks/useApi";
 import type { IntegrationsList } from "../services";
-import { PHONE_HEALTH, healthSource } from "../lib/health";
+import { PHONE_HEALTH, connectPhoneHealth, healthSource } from "../lib/health";
+import { syncNextTime } from "../lib/auto-sync";
 import { color, space } from "../theme";
 
 export function HabitConnections({
@@ -64,6 +65,18 @@ export function HabitConnections({
     }
   };
 
+  /** Linking to the phone's own health store asks for access right here, on the tap. */
+  const choosePhoneRule = async (next: AutoLog) => {
+    try {
+      if ((await connectPhoneHealth(api)) === null) return;
+      setIntegrations(await api.listIntegrations());
+      await chooseRule(next);
+      syncNextTime(next.provider);
+    } catch {
+      // Left as it was; tapping again tries again.
+    }
+  };
+
   const toggleShare = async (communityId: string) => {
     void Haptics.selectionAsync();
     const on = shared.has(communityId);
@@ -92,7 +105,12 @@ export function HabitConnections({
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
           <Chip label="Off" selected={!rule} onPress={() => void chooseRule(null)} />
           {AUTO_LOG_OPTIONS.filter(
-            (o) => !(o.provider === "apple_health" || o.provider === "health_connect") || o.provider === PHONE_HEALTH?.provider
+            // Only what this phone and the server can actually offer.
+            (o) =>
+              connected.has(o.provider) ||
+              (o.provider === "apple_health" || o.provider === "health_connect"
+                ? o.provider === PHONE_HEALTH?.provider && healthSource() !== null
+                : Boolean(integrations?.available[o.provider]))
           ).map((o) => {
             const isOn = rule?.provider === o.provider && rule.metric === o.metric;
             const phone = o.provider === "apple_health" || o.provider === "health_connect";
@@ -100,11 +118,14 @@ export function HabitConnections({
             return (
               <Chip
                 key={`${o.provider}-${o.metric}`}
-                label={ready ? o.label : `${o.label}, connect first`}
+                label={ready || phone ? o.label : `${o.label}, connect first`}
                 selected={isOn}
-                onPress={() =>
-                  ready ? void chooseRule({ provider: o.provider, metric: o.metric }) : router.push("/(tabs)/profile" as never)
-                }
+                onPress={() => {
+                  const next = { provider: o.provider, metric: o.metric };
+                  if (phone) void choosePhoneRule(next);
+                  else if (ready) void chooseRule(next);
+                  else router.push("/(tabs)/profile" as never);
+                }}
               />
             );
           })}

@@ -16,5 +16,6 @@ export * from "./ballots.js";
 export * from "./circles.js";
 export * from "./reveal.js";
 export * from "./integrity.js";
+export * from "./filter.js";
 export * from "./schemas.js";
 export * from "./views.js";

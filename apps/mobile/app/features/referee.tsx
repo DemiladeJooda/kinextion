@@ -1,5 +1,5 @@
 /**
- * Smart Referee — prop your phone up and it officiates the game.
+ * Referee: prop your phone up and it officiates the game.
  *
  * The camera frame is genuinely analysed: while a game is running the screen
  * captures a still every few seconds and sends it to `/api/vision`, which
@@ -23,6 +23,8 @@ import Animated, { FadeIn, FadeInDown, Layout } from "react-native-reanimated";
 import { Badge, Button, Card, Chip, EmptyState, Label, Txt } from "../../components/ui";
 import { analyseFrame, confidenceLabel, type RefereeCall } from "../../lib/vision";
 import { ChatError } from "../../lib/api";
+import { noteActivity } from "../../lib/activity";
+import { useApi } from "../../hooks/useApi";
 import { color, radius, space, tint } from "../../theme";
 
 const SPORTS = [
@@ -68,6 +70,10 @@ export default function RefereeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [analysing, setAnalysing] = useState(false);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
+  /** The game that just ended, offered as a workout. */
+  const [finished, setFinished] = useState<{ label: string; minutes: number } | null>(null);
+  const startedAt = useRef<number | null>(null);
+  const api = useApi();
 
   const cameraRef = useRef<CameraView>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -191,7 +197,7 @@ export default function RefereeScreen() {
     <>
       <Stack.Screen
         options={{
-          title: "Smart Referee",
+          title: "Referee",
           headerStyle: { backgroundColor: color.bg },
           headerShadowVisible: false,
           headerTintColor: color.green,
@@ -218,7 +224,8 @@ export default function RefereeScreen() {
             }}
           >
             {permission?.granted ? (
-              <CameraView ref={cameraRef} style={{ flex: 1 }} facing="back">
+              <>
+                <CameraView ref={cameraRef} style={{ position: "absolute", width: "100%", height: "100%" }} facing="back" />
                 <View
                   style={{
                     flex: 1,
@@ -258,7 +265,7 @@ export default function RefereeScreen() {
                   </View>
                   <View />
                 </View>
-              </CameraView>
+              </>
             ) : (
               <View
                 style={{
@@ -274,7 +281,7 @@ export default function RefereeScreen() {
                   c={color.textMuted}
                   style={{ marginTop: space.md, textAlign: "center" }}
                 >
-                  Camera access is needed to watch the game.
+                  Referee watches one picture every few seconds. Claude reads them and they aren't kept.
                 </Txt>
                 <Button
                   label="Allow camera"
@@ -359,6 +366,7 @@ export default function RefereeScreen() {
           </Pressable>
 
           {/* Sport picker */}
+          <View style={{ height: space.xl }} />
           <Label>Sport</Label>
           <View
             style={{
@@ -392,14 +400,32 @@ export default function RefereeScreen() {
             onPress={() => {
               if (running) {
                 setRunning(false);
+                // Passed to the guides, so Althea can ask how it went and log it.
+                const minutes = startedAt.current ? Math.max(1, Math.round((Date.now() - startedAt.current) / 60_000)) : 1;
+                const label = SPORTS.find((s) => s.id === sport)?.label ?? "a game";
+                if (minutes >= 2 || calls.length > 0) {
+                  noteActivity(api, { tool: "referee", title: `Refereed ${label.toLowerCase()} with the Referee tool`, detail: `about ${minutes} min, final score ${score[0]}–${score[1]}` });
+                  setFinished({ label, minutes });
+                }
               } else {
                 reset();
+                setFinished(null);
+                startedAt.current = Date.now();
                 setRunning(true);
               }
             }}
             disabled={!permission?.granted}
             style={{ marginTop: space.xl }}
           />
+
+          {finished && !running ? (
+            <Animated.View entering={FadeInDown.duration(300)} style={{ marginTop: space.lg, gap: space.sm }}>
+              <Txt variant="small" c={color.textMuted}>
+                {`${finished.minutes} minutes of ${finished.label.toLowerCase()}. That counts as moving.`}
+              </Txt>
+              <Button label="Log it as a workout" icon="barbell-outline" variant="secondary" onPress={() => router.push("/workout/log" as never)} />
+            </Animated.View>
+          ) : null}
 
           {/* Call feed */}
           <View style={{ marginTop: space.xxl }}>
@@ -409,7 +435,7 @@ export default function RefereeScreen() {
                 <EmptyState
                   icon="megaphone-outline"
                   title="No calls yet"
-                  body="Start the game. Every point and fault lands here with the reason behind it — tap one to see what the camera saw."
+                  body="Start the game. Every point and fault lands here with the reason behind it. Tap one to see what the camera saw."
                   accent={color.green}
                 />
               ) : (
@@ -701,7 +727,7 @@ function Side({ label, value, accent }: { label: string; value: number; accent: 
   return (
     <View style={{ flex: 1, alignItems: "center" }}>
       <Label c={accent}>{label}</Label>
-      <Txt variant="display" c={accent} style={{ fontSize: 46, marginTop: 2 }}>
+      <Txt variant="display" c={accent} style={{ fontSize: 46, lineHeight: 56, marginTop: 2 }}>
         {value}
       </Txt>
     </View>

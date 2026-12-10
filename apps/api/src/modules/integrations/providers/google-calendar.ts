@@ -43,6 +43,22 @@ async function postForm(body: Record<string, string>): Promise<TokenResponse> {
   return (await res.json()) as TokenResponse;
 }
 
+/**
+ * Google's own reason for a refusal, e.g. "accessNotConfigured" when the
+ * Calendar API isn't enabled in the project the OAuth client belongs to.
+ * Only Google's error code and message: never the response's data.
+ */
+async function googleReason(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: { message?: string; errors?: { reason?: string }[] } };
+    const reason = body.error?.errors?.[0]?.reason;
+    const message = body.error?.message?.slice(0, 200);
+    return reason || message ? `: ${[reason, message].filter(Boolean).join(" — ")}` : "";
+  } catch {
+    return "";
+  }
+}
+
 export const googleCalendar: ProviderAdapter = {
   id: "google_calendar",
 
@@ -116,7 +132,7 @@ export const googleCalendar: ProviderAdapter = {
     const res = await fetch(url.toString(), {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-    if (!res.ok) throw new Error(`Google Calendar fetch failed (${res.status})`);
+    if (!res.ok) throw new Error(`Google Calendar fetch failed (${res.status})${await googleReason(res)}`);
 
     const body = (await res.json()) as { items?: GoogleEvent[] };
 

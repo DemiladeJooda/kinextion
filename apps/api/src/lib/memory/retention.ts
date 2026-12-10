@@ -22,7 +22,31 @@ export interface RetentionReport {
   conversationsCompacted: number;
   messagesDeleted: number;
   factsEvicted: number;
+  /** App usage events past USAGE_EVENT_DAYS. */
+  usageEventsDeleted: number;
+  /** Hourly API counts past API_STAT_DAYS. */
+  apiStatsDeleted: number;
   errors: string[];
+}
+
+/**
+ * How long usage measurement is kept. Per-person app events go after six
+ * months, long enough to see retention over a season. The hourly API counts
+ * hold nothing personal and are kept 13 months, for comparing a month with
+ * the same month last year.
+ */
+export const USAGE_EVENT_DAYS = 180;
+export const API_STAT_DAYS = 400;
+
+async function pruneUsage(now: Date, dryRun: boolean) {
+  const events = { createdAt: { lt: new Date(now.getTime() - USAGE_EVENT_DAYS * 86_400_000) } };
+  const stats = { hour: { lt: new Date(now.getTime() - API_STAT_DAYS * 86_400_000) } };
+  if (dryRun) {
+    const [e, a] = await Promise.all([prisma.appEvent.count({ where: events }), prisma.apiStat.count({ where: stats })]);
+    return { events: e, stats: a };
+  }
+  const [e, a] = await Promise.all([prisma.appEvent.deleteMany({ where: events }), prisma.apiStat.deleteMany({ where: stats })]);
+  return { events: e.count, stats: a.count };
 }
 
 /**
@@ -203,6 +227,8 @@ export async function runRetention({
     conversationsCompacted: 0,
     messagesDeleted: 0,
     factsEvicted: 0,
+    usageEventsDeleted: 0,
+    apiStatsDeleted: 0,
     errors: [],
   };
 
@@ -216,6 +242,14 @@ export async function runRetention({
   report.conversationsCompacted = chats.conversations;
   report.messagesDeleted = chats.messages;
   report.errors.push(...chats.errors);
+
+  try {
+    const usage = await pruneUsage(now, dryRun);
+    report.usageEventsDeleted = usage.events;
+    report.apiStatsDeleted = usage.stats;
+  } catch (err) {
+    report.errors.push(`usage: ${err instanceof Error ? err.message : "unknown error"}`);
+  }
 
   if (!dryRun) {
     const users = await prisma.user.findMany({ select: { id: true } });

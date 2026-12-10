@@ -20,6 +20,7 @@ import { AVATAR_MOODS, type AvatarMoodId } from "@kinextion/shared";
 import { Button, Notice, Txt } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { readImage, saveImage, storeScan } from "../../lib/avatar";
+import { STARTER_FORMS, prefetchFrames } from "../../lib/form-frames";
 import { color, radius, space, tint } from "../../theme";
 
 type Shot = "front" | "left" | "right" | "body" | AvatarMoodId;
@@ -91,6 +92,8 @@ export default function CreateAvatarScreen() {
         })
       );
       photos.current = {};
+      // A few common exercises, drawn in the background, so Form Control isn't a wait the first time.
+      prefetchFrames(api, STARTER_FORMS);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/avatar" as never);
     } catch (err) {
@@ -138,6 +141,7 @@ export default function CreateAvatarScreen() {
 
           <View style={{ gap: space.md, marginTop: space.sm }}>
             <Fact icon="cloud-upload-outline" text="Your seven photos go to OpenAI to make the avatar. They aren't saved by Kinextion." />
+            <Fact icon="checkmark-done-outline" text="When you ask to see an exercise, OpenAI draws your avatar doing it and Anthropic's Claude checks the pose. Kinextion keeps neither picture." />
             <Fact icon="phone-portrait-outline" text="The finished avatar stays on this phone. Delete it whenever you like." />
             <Fact icon="body-outline" text="It keeps your real body. We'll never make a slimmer or bulkier version of you." />
           </View>
@@ -165,7 +169,7 @@ export default function CreateAvatarScreen() {
                 {status}
               </Txt>
               <Txt variant="small" c={color.textFaint} style={{ textAlign: "center" }}>
-                You can keep this screen open.
+                You can keep this screen open. Once you&apos;re made, we&apos;ll quietly draw you doing a few common exercises, so Form Control is ready when you are.
               </Txt>
             </>
           ) : (

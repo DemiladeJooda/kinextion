@@ -28,7 +28,9 @@ export interface HealthDay {
 
 export interface HealthSource {
   provider: DeviceHealthProvider;
-  /** Ask for read access to steps, workouts and sleep. True if granted. */
+  /** Whether this phone has already asked. Never shows anything itself. */
+  hasAsked(): Promise<boolean>;
+  /** Ask for read access to steps, workouts and sleep. True once answered; Apple doesn't say whether it was a yes. */
   requestAccess(): Promise<boolean>;
   /** Daily totals for each day from `from` to `to`, inclusive. */
   readDays(from: DateKey, to: DateKey): Promise<HealthDay[]>;
@@ -53,9 +55,25 @@ export const PHONE_HEALTH: { provider: DeviceHealthProvider; label: string } | n
       ? { provider: "health_connect", label: "Health Connect" }
       : null;
 
-/** The last three days, so yesterday's late walk still counts. */
+/** The last seven days, the most the server takes, so yesterday's late walk still counts. */
 export async function readRecentDays(): Promise<HealthDay[]> {
   if (!source) return [];
   const to = today();
-  return source.readDays(addDays(to, -2), to);
+  return source.readDays(addDays(to, -6), to);
+}
+
+/**
+ * Ask the phone, switch the source on, and send the last week. Only ever
+ * called from a tap. Returns how many days had readings, or null if the
+ * phone's own permission sheet was refused or couldn't be shown.
+ */
+export async function connectPhoneHealth(api: {
+  connectDeviceHealth(provider: DeviceHealthProvider): Promise<unknown>;
+  ingestDeviceHealth(provider: DeviceHealthProvider, days: HealthDay[]): Promise<unknown>;
+}): Promise<number | null> {
+  if (!source || !(await source.requestAccess())) return null;
+  await api.connectDeviceHealth(source.provider);
+  const days = await readRecentDays();
+  if (days.length) await api.ingestDeviceHealth(source.provider, days);
+  return days.length;
 }

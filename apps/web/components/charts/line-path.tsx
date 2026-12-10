@@ -1,5 +1,5 @@
 import { area, type CurveFactory, line } from "d3-shape";
-import type { Ref, SVGProps } from "react";
+import type { RefObject, SVGProps } from "react";
 import { fastShapePath } from "./fast-path";
 
 /**
@@ -90,7 +90,7 @@ export type LinePathProps = Omit<SVGProps<SVGPathElement>, "d" | "ref"> & {
   /** Path data, e.g. from {@link linePathD}. */
   d: string;
   /** Ref to the `<path>` (React 18 compatible, like visx `innerRef`). */
-  innerRef?: Ref<SVGPathElement>;
+  innerRef?: RefObject<SVGPathElement | null>;
 };
 
 /**

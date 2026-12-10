@@ -1,8 +1,9 @@
 /**
  * The daily check-in.
  *
- * Everything the MoodEntry model has always held and nothing ever asked for:
- * mood, energy, stress, tags, gratitude, journal. Only mood is required — the
+ * Everything the MoodEntry model holds: mood and energy (one drag on the mood
+ * map), the feeling words for it (stored as tags), stress, gratitude and
+ * journal. Only the map is required — the
  * rest is offered in descending order of effort, so a ten-second check-in and
  * a five-minute one are both complete answers rather than one being a failure
  * to finish the other.
@@ -24,12 +25,11 @@ import { Stack, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import { CHECKIN_TAGS, MAX_CHECKIN_TAGS } from "@kinextion/shared";
+import { MAX_CHECKIN_TAGS } from "@kinextion/shared";
 
 import {
   Button,
   Card,
-  Chip,
   Field,
   Label,
   Notice,
@@ -39,7 +39,8 @@ import {
 } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { useAppState } from "../../lib/store";
-import { MoodPicker } from "../../components/MoodPicker";
+import { MoodMap } from "../../components/MoodMap";
+import { MoodMonth } from "../../components/MoodMonth";
 import { color, radius, space } from "../../theme";
 
 
@@ -52,6 +53,8 @@ export default function CheckInScreen() {
   // same day rather than starting a blank second check-in.
   const [mood, setMood] = useState<number | null>(checkIn?.mood ?? null);
   const [energy, setEnergy] = useState<number | null>(checkIn?.energy ?? null);
+  // The page holds still while a finger is on the mood map.
+  const [mapDragging, setMapDragging] = useState(false);
   const [stress, setStress] = useState<number | null>(checkIn?.stress ?? null);
   const [tags, setTags] = useState<string[]>(checkIn?.tags ?? []);
   const [gratitude, setGratitude] = useState(checkIn?.gratitude ?? "");
@@ -169,6 +172,7 @@ export default function CheckInScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
+          scrollEnabled={!mapDragging}
           contentContainerStyle={{
             padding: space.xl,
             paddingBottom: space.xxxl,
@@ -185,13 +189,17 @@ export default function CheckInScreen() {
             }
           />
 
-          {/* ── Mood ──────────────────────────────────────────────────────── */}
-          <Card>
-            <Label>How are you, really?</Label>
-            <View style={{ marginTop: space.lg }}>
-              <MoodPicker value={mood} onPick={setMood} />
-            </View>
-          </Card>
+          {/* ── Where you are: mood and energy in one drag, then the words for it ── */}
+          <MoodMap
+            onDragging={setMapDragging}
+            value={mood === null ? null : { pleasant: mood, energy: energy ?? 5.5 }}
+            onChange={(p) => {
+              setMood(Math.round(p.pleasant));
+              setEnergy(Math.round(p.energy));
+            }}
+            feelings={tags}
+            onToggleFeeling={toggleTag}
+          />
 
           {prefilled ? (
             <Txt
@@ -199,75 +207,24 @@ export default function CheckInScreen() {
               c={color.textFaint}
               style={{ marginTop: space.sm }}
             >
-              Started from your last check-in. Change anything that&apos;s
-              different today.
+              Started from your last check-in. Move the dot if today&apos;s
+              different.
             </Txt>
           ) : null}
 
-          {/* ── Energy & stress ───────────────────────────────────────────── */}
-          <Animated.View entering={FadeInDown.duration(400).delay(60)}>
-            <Card style={{ marginTop: space.md }}>
-              <View style={{ gap: space.xl }}>
-                <View style={{ gap: space.sm }}>
-                  <Label>Energy</Label>
-                  <Scale
-                    value={energy}
-                    onChange={setEnergy}
-                    accent={color.amber}
-                    lowLabel="Running on empty"
-                    highLabel="Full tank"
-                  />
-                </View>
-                <View style={{ gap: space.sm }}>
-                  <Label>Stress</Label>
-                  <Scale
-                    value={stress}
-                    onChange={setStress}
-                    accent={color.red}
-                    lowLabel="Settled"
-                    highLabel="Wound up"
-                  />
-                </View>
-              </View>
-            </Card>
+          {/* ── Stress: separate, because calm-and-tired and wired-and-fine both happen ── */}
+          <Animated.View entering={FadeInDown.duration(400).delay(60)} style={{ marginTop: space.xxxl, gap: space.sm }}>
+            <Label>How much is on you right now?</Label>
+            <Scale
+              value={stress}
+              onChange={setStress}
+              accent={color.purple}
+              lowLabel="Settled"
+              highLabel="Wound up"
+            />
           </Animated.View>
 
-          {/* ── Tags ──────────────────────────────────────────────────────── */}
-          <Animated.View entering={FadeInDown.duration(400).delay(120)}>
-            <Card style={{ marginTop: space.md }}>
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Label>What sort of day was it?</Label>
-                <View style={{ flex: 1 }} />
-                {tags.length > 0 ? (
-                  <Txt
-                    variant="small"
-                    c={color.textFaint}
-                    style={{ fontSize: 11 }}
-                  >
-                    {tags.length}/{MAX_CHECKIN_TAGS}
-                  </Txt>
-                ) : null}
-              </View>
-              <View
-                style={{
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: space.sm,
-                  marginTop: space.md,
-                }}
-              >
-                {CHECKIN_TAGS.map((tag) => (
-                  <Chip
-                    key={tag}
-                    label={tag}
-                    accent={color.pink}
-                    selected={tags.includes(tag)}
-                    onPress={() => toggleTag(tag)}
-                  />
-                ))}
-              </View>
-            </Card>
-          </Animated.View>
+          <View style={{ height: space.xxl }} />
 
           {/* ── Gratitude ─────────────────────────────────────────────────── */}
           <Animated.View entering={FadeInDown.duration(400).delay(180)}>
@@ -354,7 +311,7 @@ export default function CheckInScreen() {
               style={{ flex: 1, fontSize: 12 }}
             >
               {reflectionEarned
-                ? "Reflection counted — that's 15 points on today's score, and material Kairo can pick up."
+                ? "Reflection counted — that's 15 points on today's score."
                 : "Write in either box to earn the reflection part of today's score."}
             </Txt>
           </View>
@@ -380,9 +337,11 @@ export default function CheckInScreen() {
               c={color.textFaint}
               style={{ marginTop: space.md, textAlign: "center" }}
             >
-              Pick a face to save.
+              Touch the map to save.
             </Txt>
           ) : null}
+
+          <MoodMonth />
 
           <View
             style={{
@@ -406,9 +365,9 @@ export default function CheckInScreen() {
               c={color.textFaint}
               style={{ flex: 1, fontSize: 11 }}
             >
-              Your journal and gratitude entries stay on your account.
-              They&apos;re kept out of server logs, and are only ever shared if
-              you opt a therapist into that category yourself.
+              Your journal and gratitude entries stay on your account. They&apos;re
+              never sent to the guides or kept in server logs, and are only
+              shared if you opt a therapist into that category yourself.
             </Txt>
           </View>
         </ScrollView>

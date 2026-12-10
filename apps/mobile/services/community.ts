@@ -20,6 +20,7 @@ import type {
   CommunityGoalView,
   CommunityHistoryView,
   CommentInput,
+  InvitePreview,
   CommentView,
   CycleResultView,
   DiscoverView,
@@ -91,6 +92,21 @@ export const chooseActiveCommunity = (
 
 export const listMyCommunities = (token: string | null) =>
   apiRequest<CommunityDetail[]>(`${base}/communities`, { token });
+
+// ─── Starting one: create it forming, then invite the founders ──────────────
+
+export const createCommunity = (token: string | null, input: { name: string; description?: string }) =>
+  apiRequest<CommunityDetail>(`${base}/communities`, { method: "POST", token, body: input });
+
+/** A single-use founding invite. The token is the secret; share it as a link. */
+export const createInvite = (token: string | null, communityId: string) =>
+  apiRequest<{ token: string; expiresAt: string }>(`${base}/communities/${communityId}/invites`, { method: "POST", token });
+
+export const previewInvite = (token: string | null, inviteToken: string) =>
+  apiRequest<InvitePreview>(`${base}/invites/${encodeURIComponent(inviteToken)}`, { token });
+
+export const acceptInvite = (token: string | null, inviteToken: string) =>
+  apiRequest<CommunityDetail & { activated: boolean }>(`${base}/invites/${encodeURIComponent(inviteToken)}/accept`, { method: "POST", token });
 
 export const getCommunity = (token: string | null, id: string) =>
   apiRequest<CommunityDetail>(`${base}/communities/${id}`, { token });
@@ -204,15 +220,50 @@ export const likeComment = (token: string | null, commentId: string, liked: bool
     token,
   });
 
-export const reportResponse = (
+export interface ReportBody {
+  reason: string;
+  note?: string;
+  /** Block the author too. */
+  block?: boolean;
+}
+
+export const reportResponse = (token: string | null, responseId: string, input: ReportBody) =>
+  apiRequest<{ recorded: true; blocked: boolean }>(`${base}/responses/${responseId}/report`, {
+    method: "POST",
+    token,
+    body: input,
+  });
+
+export const reportComment = (token: string | null, commentId: string, input: ReportBody) =>
+  apiRequest<{ recorded: true; blocked: boolean }>(`${base}/comments/${commentId}/report`, {
+    method: "POST",
+    token,
+    body: input,
+  });
+
+/** Block whoever made this response or comment. */
+export const blockAuthor = (token: string | null, target: { responseId: string } | { commentId: string }) =>
+  apiRequest<{ blocked: true }>(
+    "responseId" in target ? `${base}/responses/${target.responseId}/block` : `${base}/comments/${target.commentId}/block`,
+    { method: "POST", token }
+  );
+
+export interface BlockedPerson {
+  userId: string;
+  displayName: string | null;
+  since: string;
+}
+
+export const listBlocks = (token: string | null) => apiRequest<BlockedPerson[]>(`${base}/me/blocks`, { token });
+
+export const unblock = (token: string | null, userId: string) =>
+  apiRequest<{ blocked: false }>(`${base}/me/blocks/${encodeURIComponent(userId)}`, { method: "DELETE", token });
+
+/** Report something a guide said. */
+export const reportGuideReply = (
   token: string | null,
-  responseId: string,
-  input: { reason: string; note?: string }
-) => apiRequest<{ recorded: true }>(`${base}/responses/${responseId}/report`, {
-  method: "POST",
-  token,
-  body: input,
-});
+  input: { persona: "altheo" | "kairo"; reply: string; reason: "harmful" | "wrong" | "inappropriate" | "other"; note?: string }
+) => apiRequest<{ recorded: true }>("/api/chat/me/report", { method: "POST", token, body: input });
 
 export const withdrawResponse = (token: string | null, responseId: string) =>
   apiRequest<MyResponseView>(`${base}/responses/${responseId}`, { method: "DELETE", token });

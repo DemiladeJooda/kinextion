@@ -94,12 +94,22 @@ function historySection(history: RecommendationHistory): string {
   if (parts.length === 0) {
     return (
       "### What this person actually acts on\n" +
-      "Nothing yet — no recommendation has been answered. Offer something broadly easy, " +
-      "and don't imply this was tailored to their history."
+      "Nothing yet: no recommendation has been answered, so don't claim to know what works for them. " +
+      "What they've told Kinextion, above, still counts."
     );
   }
 
   return parts.join("\n\n");
+}
+
+/**
+ * Whether this recommendation should echo who they said they are. About one
+ * in three: often enough to sink in, rare enough that it never reads as a
+ * slogan. Random rather than counted, because recommendations are generated
+ * on demand and there's nothing to count against.
+ */
+function echoIdentity(contextBlock: string, roll = Math.random()): boolean {
+  return contextBlock.includes("Who they are, in their words") && roll < 0.35;
 }
 
 export async function generateRecommendation(
@@ -123,8 +133,17 @@ export async function generateRecommendation(
     "",
     "## Honesty",
     "- The reason may only cite signals present below, and may quote their numbers.",
-    "- Never invent a step count, a sleep figure, a calendar event or a trend.",
-    "- If there's little to go on, give a good general action and say plainly that it's a general one.",
+    "- Never invent a step count, a sleep figure, a calendar event or a trend, and never say they told you something they didn't.",
+    "- Their goal, their reason and their first habit are signals too. If any is below, build at least one option on it: a step toward it that fits this hour. They've just taken the time to tell us, so never say you don't know them yet.",
+    "- Only when there is nothing below at all, give a good general action and say plainly that it's a general one.",
+    "- Never compare them with other people. The only comparison is with themselves.",
+    ...(echoIdentity(context.contextBlock)
+      ? [
+          "",
+          "## Who they are",
+          "- 'Who they are, in their words' is below. This time, let one reason quietly reflect it in fresh words, as a plain fact about them ('very much someone who protects their evenings'). Don't quote the whole line, and don't make the action about identity.",
+        ]
+      : []),
     "",
     SAFETY_BLOCK,
     "",

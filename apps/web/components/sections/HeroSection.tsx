@@ -14,6 +14,7 @@ import { useOpenChat } from "@/components/chat/chat-context";
 import { useNavigate } from "@/components/navigation/navigation-context";
 import { AURORA, EASE, ScrollStage, TONES, inkFor, type Tone } from "@/components/motion/primitives";
 import { SCENARIOS, pickScenario, type JourneyScenario } from "@/lib/journey-scenarios";
+import { Burst } from "@/components/aurora/Burst";
 import { AuroraRibbons } from "@/components/aurora/AuroraRibbons";
 import {
   CommunityScreen,
@@ -183,6 +184,8 @@ function Opening() {
       style={{ minHeight: "calc(100vh - var(--nav-height, 56px))" }}
     >
       <AuroraRibbons />
+      {/* Goes off as the last letter of the name lands. */}
+      <Burst size="min(150vw, 1300px)" delay={0.65} />
 
       <motion.div className="relative z-10 flex flex-col items-center text-center px-4" style={{ scale, opacity, y }}>
         <h1 aria-label="Kinextion" className="flex items-end justify-center" style={{ letterSpacing: "-0.04em" }}>
@@ -220,6 +223,7 @@ function Opening() {
           transition={{ delay: 0.75, duration: 0.6, ease: EASE }}
         >
           <motion.button
+            data-burst
             onClick={() => openChat()}
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.97 }}
@@ -317,7 +321,9 @@ function Journey({ progress }: { readonly progress: MotionValue<number> }) {
           </div>
         </div>
 
-        <div className="order-2 flex flex-col items-center">
+        <div className="relative order-2 flex flex-col items-center">
+          {/* Each new step opens with its own colour. */}
+          <Burst key={beat} size="min(150vw, 980px)" colors={[color, lit, "#0ABAB5"]} />
           <PhoneFrame glow={color}>
             <AnimatePresence>
               <Screen key={`${beat}-${story.id}`} story={story} />

@@ -61,6 +61,14 @@ export const voiceSupported = recognition !== null;
 /** Whether this build can read replies aloud with the phone's voice. */
 export const deviceSpeechSupported = Speech !== null;
 
+/** A few words through the phone's own voice, cutting off the last ones. */
+export function sayBriefly(words: string) {
+  if (!Speech) return;
+  Speech.stop();
+  Speech.speak(words, { language: "en-US", rate: 1 });
+}
+export const hush = () => void Speech?.stop();
+
 // ─── Listening ────────────────────────────────────────────────────────────────
 
 /** `transcribing` only happens on the server path, while the clip is read. */
@@ -83,6 +91,12 @@ export const useListener: (options: ListenerOptions) => ReturnType<typeof useNat
   ? useNativeListener
   : useRecordedListener;
 
+/** Screens offer a way into Settings when this is the error. */
+export const MIC_OFF = "Microphone access is off for Kinextion. Turn it on in Settings, or type instead.";
+const COULD_NOT_LISTEN = "The microphone didn't start. Try again, or type instead.";
+/** How long the recogniser gets to open before we say it didn't. */
+const START_MS = 6000;
+
 function useNativeListener({ onFinal, contextualStrings }: ListenerOptions) {
   const [state, setState] = useState<ListenState>("idle");
   const [partial, setPartial] = useState("");
@@ -92,74 +106,130 @@ function useNativeListener({ onFinal, contextualStrings }: ListenerOptions) {
   const cancelled = useRef(false);
   const final = useRef(onFinal);
   final.current = onFinal;
+  const words = useRef(contextualStrings);
+  words.current = contextualStrings;
+  /** This screen's turn. Recogniser events reach every mounted listener. */
+  const turn = useRef<{ onPhone: boolean; began: boolean; retry: boolean } | null>(null);
+  const watchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Opens the recogniser. Anything that goes wrong ends in a sentence, never in silence. */
+  const open = useCallback((onPhone: boolean) => {
+    if (!recognition) return false;
+    const m = recognition.ExpoSpeechRecognitionModule;
+    turn.current = { onPhone, began: false, retry: false };
+    if (watchdog.current) clearTimeout(watchdog.current);
+    watchdog.current = setTimeout(() => {
+      if (!turn.current || turn.current.began) return;
+      turn.current = null;
+      setState("idle");
+      setError(COULD_NOT_LISTEN);
+      m.abort();
+    }, START_MS);
+    try {
+      m.start({
+        lang: "en-US",
+        interimResults: true,
+        continuous: false,
+        addsPunctuation: true,
+        requiresOnDeviceRecognition: onPhone,
+        contextualStrings: ["Althea", "Kairo", "Kinextion", ...(words.current ?? [])],
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 120 },
+        // Play replies through the speaker, not the earpiece, after listening.
+        iosCategory: {
+          category: "playAndRecord",
+          categoryOptions: ["defaultToSpeaker", "allowBluetooth"],
+          mode: "default",
+        },
+      });
+      return true;
+    } catch (err) {
+      if (__DEV__) console.warn("[voice] couldn't start", err);
+      clearTimeout(watchdog.current);
+      turn.current = null;
+      setError(COULD_NOT_LISTEN);
+      return false;
+    }
+  }, []);
 
   useEffect(() => {
     if (!recognition) return;
     const m = recognition.ExpoSpeechRecognitionModule;
     const subs = [
       m.addListener("start", () => {
+        if (!turn.current) return;
+        turn.current.began = true;
         setState("listening");
         setError(null);
       }),
       m.addListener("result", (e) => {
+        if (!turn.current) return;
         const text = e.results[0]?.transcript ?? "";
         transcript.current = text;
         setPartial(text);
       }),
-      m.addListener("volumechange", (e) => setVolume(Math.max(0, Math.min(1, e.value / 10)))),
+      m.addListener("volumechange", (e) => {
+        if (turn.current) setVolume(Math.max(0, Math.min(1, e.value / 10)));
+      }),
       m.addListener("error", (e) => {
-        // "no-speech" and "aborted" are ordinary: they just didn't say anything.
-        if (e.error !== "no-speech" && e.error !== "aborted") {
-          setError(e.error === "not-allowed" ? "Microphone access is off for Kinextion." : "Couldn't hear that. Try again?");
+        if (!turn.current) return;
+        if (__DEV__) console.warn(`[voice] recogniser: ${e.error} (${e.message})`);
+        if (e.error === "aborted" || cancelled.current) return;
+        if (e.error === "not-allowed") return setError(MIC_OFF);
+        if (e.error === "no-speech") return setError("I didn't hear anything. Tap and try again, or type.");
+        // A phone can support recognition without having downloaded the
+        // speech model yet. Its own online service covers that, once.
+        if (turn.current.onPhone && !transcript.current) {
+          turn.current.retry = true;
+          return;
         }
+        setError("Couldn't hear that. Try again?");
       }),
       m.addListener("end", () => {
-        setState("idle");
+        if (!turn.current) return;
+        if (watchdog.current) clearTimeout(watchdog.current);
+        const { retry } = turn.current;
+        turn.current = null;
         setVolume(0);
         const text = transcript.current.trim();
         transcript.current = "";
         setPartial("");
-        if (text && !cancelled.current) final.current(text);
+        const dropped = cancelled.current;
         cancelled.current = false;
+        if (retry && !dropped && open(false)) return;
+        setState("idle");
+        if (text && !dropped) final.current(text);
       }),
     ];
-    return () => subs.forEach((s) => s.remove());
-  }, []);
+    return () => {
+      if (watchdog.current) clearTimeout(watchdog.current);
+      // Never leave the microphone open behind a screen that has gone.
+      if (turn.current) m.abort();
+      turn.current = null;
+      subs.forEach((s) => s.remove());
+    };
+  }, [open]);
 
   const start = useCallback(async () => {
     if (!recognition) return false;
     const m = recognition.ExpoSpeechRecognitionModule;
     const perm = await m.requestPermissionsAsync();
     if (!perm.granted) {
-      setError("Microphone access is off for Kinextion. You can turn it on in Settings, or type instead.");
+      setError(MIC_OFF);
       return false;
     }
+    setError(null);
     cancelled.current = false;
     transcript.current = "";
-    m.start({
-      lang: "en-US",
-      interimResults: true,
-      continuous: false,
-      addsPunctuation: true,
-      // Keep the audio on the phone when it can do recognition itself.
-      requiresOnDeviceRecognition: m.supportsOnDeviceRecognition(),
-      contextualStrings: ["Althea", "Kairo", "Kinextion", ...(contextualStrings ?? [])],
-      volumeChangeEventOptions: { enabled: true, intervalMillis: 120 },
-      // Play replies through the speaker, not the earpiece, after listening.
-      iosCategory: {
-        category: "playAndRecord",
-        categoryOptions: ["defaultToSpeaker", "allowBluetooth"],
-        mode: "default",
-      },
-    });
-    return true;
-  }, [contextualStrings]);
+    // Keep the audio on the phone when it can do recognition itself.
+    return open(m.supportsOnDeviceRecognition());
+  }, [open]);
 
   /** Stop and send what was heard. */
   const stop = useCallback(() => recognition?.ExpoSpeechRecognitionModule.stop(), []);
   /** Stop and throw it away. */
   const cancel = useCallback(() => {
     cancelled.current = true;
+    if (watchdog.current) clearTimeout(watchdog.current);
     recognition?.ExpoSpeechRecognitionModule.abort();
   }, []);
 
@@ -245,7 +315,7 @@ function useRecordedListener({ onFinal, getToken }: ListenerOptions) {
     if (turn.current.active) return true;
     const perm = await requestRecordingPermissionsAsync();
     if (!perm.granted) {
-      setError("Microphone access is off for Kinextion. You can turn it on in Settings, or type instead.");
+      setError(MIC_OFF);
       return false;
     }
     setError(null);

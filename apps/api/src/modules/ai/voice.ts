@@ -34,6 +34,8 @@ export const MAX_SPEECH_CHARS = 600;
 export interface SpeechProvider {
   id: string;
   isConfigured(): boolean;
+  /** The model in use, for the cost record. */
+  model(): string;
   /** Spoken audio for the text, in the given guide's voice. */
   synthesize(text: string, persona: Persona, signal?: AbortSignal): Promise<{ audio: Buffer; contentType: string }>;
 }
@@ -48,6 +50,7 @@ export const elevenLabs: SpeechProvider = {
   id: "elevenlabs",
   isConfigured: () =>
     Boolean(process.env.ELEVENLABS_API_KEY && process.env.ELEVENLABS_VOICE_ALTHEO && process.env.ELEVENLABS_VOICE_KAIRO),
+  model: () => process.env.ELEVENLABS_MODEL ?? "eleven_flash_v2_5",
   async synthesize(text, persona, signal) {
     const voice = persona === "kairo" ? process.env.ELEVENLABS_VOICE_KAIRO : process.env.ELEVENLABS_VOICE_ALTHEO;
     const res = await fetch(
@@ -61,7 +64,7 @@ export const elevenLabs: SpeechProvider = {
         },
         body: JSON.stringify({
           text,
-          model_id: process.env.ELEVENLABS_MODEL ?? "eleven_flash_v2_5",
+          model_id: elevenLabs.model(),
         }),
         signal,
       }
@@ -79,6 +82,7 @@ export const elevenLabs: SpeechProvider = {
 export const openAISpeech: SpeechProvider = {
   id: "openai",
   isConfigured: () => Boolean(process.env.OPENAI_API_KEY),
+  model: () => process.env.OPENAI_TTS_MODEL ?? "gpt-4o-mini-tts",
   async synthesize(text, persona, signal) {
     const style = GUIDE_SPEECH[persona];
     const voice = (persona === "kairo" ? process.env.OPENAI_VOICE_KAIRO : process.env.OPENAI_VOICE_ALTHEO) || style.voice;
@@ -86,7 +90,7 @@ export const openAISpeech: SpeechProvider = {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY ?? ""}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: process.env.OPENAI_TTS_MODEL ?? "gpt-4o-mini-tts",
+        model: openAISpeech.model(),
         voice,
         input: text,
         instructions: style.instructions,
@@ -117,6 +121,8 @@ export const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 export interface TranscriptionProvider {
   id: string;
   isConfigured(): boolean;
+  /** The model in use, for the cost record. */
+  model(): string;
   transcribe(audio: Buffer, contentType: string, signal?: AbortSignal): Promise<string>;
 }
 
@@ -128,9 +134,10 @@ const extensionFor = (contentType: string) => (contentType.includes("wav") ? "wa
 export const elevenLabsScribe: TranscriptionProvider = {
   id: "elevenlabs",
   isConfigured: () => Boolean(process.env.ELEVENLABS_API_KEY),
+  model: () => process.env.ELEVENLABS_STT_MODEL ?? "scribe_v1",
   async transcribe(audio, contentType, signal) {
     const form = new FormData();
-    form.append("model_id", process.env.ELEVENLABS_STT_MODEL ?? "scribe_v1");
+    form.append("model_id", elevenLabsScribe.model());
     form.append("language_code", "en");
     form.append("tag_audio_events", "false");
     form.append("file", fileFrom(audio, contentType), `speech.${extensionFor(contentType)}`);
@@ -150,9 +157,10 @@ export const elevenLabsScribe: TranscriptionProvider = {
 export const openAITranscribe: TranscriptionProvider = {
   id: "openai",
   isConfigured: () => Boolean(process.env.OPENAI_API_KEY),
+  model: () => process.env.OPENAI_STT_MODEL ?? "gpt-4o-mini-transcribe",
   async transcribe(audio, contentType, signal) {
     const form = new FormData();
-    form.append("model", process.env.OPENAI_STT_MODEL ?? "gpt-4o-mini-transcribe");
+    form.append("model", openAITranscribe.model());
     form.append("language", "en");
     form.append("prompt", "A person talking to their wellness guides, Altheo and Kairo, in the Kinextion app.");
     form.append("file", fileFrom(audio, contentType), `speech.${extensionFor(contentType)}`);

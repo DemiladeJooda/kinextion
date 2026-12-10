@@ -1,141 +1,89 @@
 /**
- * Map of real, nearby fitness groups — Dallas only today.
+ * The full map. Dallas only today.
  *
- * react-native-maps renders in Expo Go (Apple Maps on iOS, Google Maps on
- * Android, no API key needed for that). A production Android build needs a
- * Google Maps API key added to app.json's android.config.googleMaps.apiKey —
- * out of scope here since that's a Google Cloud account action.
+ * Apple Maps on iOS needs no key. A production Android build needs a Google
+ * Maps key in app.json's android.config.googleMaps.apiKey, which is a Google
+ * Cloud account action.
  */
 
-import { useEffect, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
-import * as Location from "expo-location";
+import type MapView from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
+import Animated, { FadeInDown } from "react-native-reanimated";
 
-import { Button, Card, Notice, Txt } from "../../components/ui";
-import { useApi } from "../../hooks/useApi";
-import type { RemoteNearbyGroup } from "../../services";
+import { PlaceMap } from "../../components/PlaceMap";
+import { Button, Card, Chip, Txt } from "../../components/ui";
+import { usePlaces } from "../../hooks/usePlaces";
+import { PLACE_KINDS, distanceWords, milesBetween, regionNear, type Place, type PlaceKind } from "../../lib/places";
 import { color, space } from "../../theme";
 
-const CATEGORY_COLOR: Record<string, string> = {
-  running: color.green,
-  hiit: color.amber,
-  yoga: color.purple,
-  cycling: color.teal,
-  strength: color.blue,
-  other: color.textMuted,
-};
-
-/** Dallas, as a sane default center before location resolves (or is denied). */
-const DALLAS_CENTER = { latitude: 32.7767, longitude: -96.797 };
-
 export default function DiscoverMapScreen() {
-  const api = useApi();
   const router = useRouter();
-  const [groups, setGroups] = useState<RemoteNearbyGroup[]>([]);
-  const [selected, setSelected] = useState<RemoteNearbyGroup | null>(null);
-  const [locationDenied, setLocationDenied] = useState(false);
-  const [userCoords, setUserCoords] = useState<{ latitude: number; longitude: number } | null>(
-    null
-  );
+  const { places, me, denied } = usePlaces({ ask: true });
+  const [kind, setKind] = useState<PlaceKind | null>(null);
+  const [selected, setSelected] = useState<Place | null>(null);
+  const map = useRef<MapView>(null);
 
+  const shown = useMemo(() => (places ?? []).filter((p) => !kind || p.kind === kind), [places, kind]);
+  const kinds = (Object.keys(PLACE_KINDS) as PlaceKind[]).filter((k) => places?.some((p) => p.kind === k));
+
+  // Centre on them only if they're near enough for any of this to be useful.
   useEffect(() => {
-    void (async () => {
-      let coords: { lat: number; lng: number } | undefined;
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === Location.PermissionStatus.GRANTED) {
-          const pos = await Location.getCurrentPositionAsync({});
-          coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          setUserCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        } else {
-          setLocationDenied(true);
-        }
-      } catch {
-        setLocationDenied(true);
-      }
-
-      try {
-        setGroups(await api.getNearbyGroups(coords));
-      } catch {
-        setGroups([]);
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!me || !places?.length) return;
+    if (places.some((p) => milesBetween(me, { latitude: p.lat, longitude: p.lng }) < 25)) {
+      map.current?.animateToRegion({ ...me, latitudeDelta: 0.12, longitudeDelta: 0.12 }, 600);
+    }
+  }, [me, places]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={["bottom"]}>
-      <Stack.Screen
-        options={{
-          title: "Nearby",
-          headerStyle: { backgroundColor: color.bg },
-          headerShadowVisible: false,
-          headerTintColor: color.text,
-          headerBackTitle: "Back",
-        }}
-      />
+      <Stack.Screen options={{ title: "Dallas area", headerStyle: { backgroundColor: color.bg }, headerShadowVisible: false, headerTintColor: color.text, headerBackTitle: "Connect" }} />
 
-      {locationDenied ? (
-        <View style={{ padding: space.lg, paddingBottom: 0 }}>
-          <Notice>
-            Location is off, so the map centers on Dallas instead of you. Distances won't show
-            until you allow it in Settings.
-          </Notice>
-        </View>
-      ) : null}
+      {places ? <PlaceMap ref={map} style={StyleSheet.absoluteFill} places={shown} selectedId={selected?.id ?? null} onSelect={setSelected} region={regionNear(places, me)} showsUser={!denied} /> : null}
 
-      <MapView
-        style={StyleSheet.absoluteFill}
-        provider={Platform.OS === "android" ? PROVIDER_GOOGLE : undefined}
-        initialRegion={{
-          latitude: userCoords?.latitude ?? DALLAS_CENTER.latitude,
-          longitude: userCoords?.longitude ?? DALLAS_CENTER.longitude,
-          latitudeDelta: 0.12,
-          longitudeDelta: 0.12,
-        }}
-        showsUserLocation={!locationDenied}
-      >
-        {groups.map((g) => (
-          <Marker
-            key={g.id}
-            coordinate={{ latitude: g.lat, longitude: g.lng }}
-            pinColor={CATEGORY_COLOR[g.category] ?? color.textMuted}
-            onPress={() => setSelected(g)}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ position: "absolute", top: 0, left: 0, right: 0 }} contentContainerStyle={{ padding: space.lg, gap: space.sm }}>
+        <Chip label="Everything" selected={kind === null} onPress={() => setKind(null)} />
+        {kinds.map((k) => (
+          <Chip
+            key={k}
+            label={PLACE_KINDS[k].label}
+            icon={PLACE_KINDS[k].icon}
+            accent={PLACE_KINDS[k].accent}
+            selected={kind === k}
+            onPress={() => {
+              setKind(k);
+              setSelected(null);
+              map.current?.animateToRegion(regionNear((places ?? []).filter((p) => p.kind === k), me), 600);
+            }}
           />
         ))}
-      </MapView>
+      </ScrollView>
 
       {selected ? (
-        <View style={{ position: "absolute", bottom: space.xl, left: space.xl, right: space.xl }}>
-          <Card accent={CATEGORY_COLOR[selected.category] ?? color.textMuted}>
+        <Animated.View key={selected.id} entering={FadeInDown.duration(220)} style={{ position: "absolute", bottom: space.xxl, left: space.xl, right: space.xl }}>
+          <Card>
             <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.md }}>
               <View style={{ flex: 1 }}>
-                <Txt variant="bodyStrong">{selected.name}</Txt>
-                <Txt variant="small" c={color.textMuted} style={{ marginTop: 2 }}>
-                  {selected.address}
-                  {selected.distanceKm !== null ? ` · ${selected.distanceKm} km away` : ""}
+                <Txt variant="heading">{selected.name}</Txt>
+                <Txt variant="small" c={color.textMuted} style={{ marginTop: 4 }}>
+                  {[selected.note, selected.free ? "Free" : "Paid", distanceWords(me, selected)].filter(Boolean).join(" · ")}
                 </Txt>
               </View>
-              <Ionicons
-                name="close"
-                size={18}
-                color={color.textFaint}
-                onPress={() => setSelected(null)}
-              />
+              <Ionicons name="close" size={20} color={color.textFaint} accessibilityLabel="Close" onPress={() => setSelected(null)} />
             </View>
             <Button
-              label="View details"
-              icon="arrow-forward"
-              accent={CATEGORY_COLOR[selected.category] ?? color.green}
-              style={{ marginTop: space.md }}
-              onPress={() => router.push(`/discover/group/${selected.id}` as never)}
+              label={selected.groupId ? "See details" : "Open its website"}
+              style={{ marginTop: space.lg }}
+              onPress={() => {
+                if (selected.groupId) router.push(`/discover/group/${selected.groupId}` as never);
+                else if (selected.href) void Linking.openURL(selected.href);
+              }}
             />
           </Card>
-        </View>
+        </Animated.View>
       ) : null}
     </SafeAreaView>
   );

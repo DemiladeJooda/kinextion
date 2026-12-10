@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { clerkClient, getAuth } from "@clerk/fastify";
 import { prisma, Prisma } from "@kinextion/database";
-import { onboardingSchema, updateProfileSchema } from "@kinextion/shared";
+import { onboardingSchema, toolActivitySchema, updateProfileSchema } from "@kinextion/shared";
+import { recordToolActivity } from "../../lib/tool-activity.js";
 import { registerExportRoute } from "./export.js";
 import { registerOnboardingReadRoute } from "./onboarding-read.js";
 import { registerOnboardingSessionRoutes } from "./onboarding-session.js";
@@ -25,6 +26,17 @@ export async function userRoutes(app: FastifyInstance) {
     }
 
     return { success: true, data: user };
+  });
+
+  // Something done in one of the tools, so the guides can follow up on it.
+  app.post("/me/activity", async (request, reply) => {
+    const parsed = toolActivitySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ success: false, error: parsed.error.issues.map((i) => i.message).join(", ") });
+    }
+    await recordToolActivity(request.userId, parsed.data);
+    request.log.info({ event: "tool_activity", tool: parsed.data.tool }, "tool activity");
+    return { success: true, data: null };
   });
 
   // Complete onboarding

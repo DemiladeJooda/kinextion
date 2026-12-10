@@ -12,10 +12,13 @@ import { AppStateProvider } from "../lib/store";
 import { HabitReminderSync } from "../components/HabitReminderSync";
 import { tokenCache } from "../lib/clerk-token-cache";
 import { useApi } from "../hooks/useApi";
+import { ApiRequestError } from "../services/client";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { BrandMark, Txt } from "../components/ui";
+import { BrandMark, Button, Txt } from "../components/ui";
 import { color, radius, space, tint } from "../theme";
 import { WidgetSync } from "../lib/widget";
+import { useUsageStats } from "../lib/usage-stats";
+import "../lib/apple-health"; // Registers the Apple Health reader. Asks for nothing.
 // Per-weight imports, so only the four weights in use are bundled (not all 14).
 import { useFonts } from "expo-font";
 import { Newsreader_300Light } from "@expo-google-fonts/newsreader/300Light";
@@ -43,11 +46,15 @@ if (!CLERK_PUBLISHABLE_KEY && !DEMO_MODE) {
  * Clerk has resolved a session; blocks nothing while it does.
  */
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  // Opens, time in the app and screens, for the team's usage report. Off in Privacy.
+  useUsageStats(getToken, Boolean(isSignedIn));
   const api = useApi();
   const segments = useSegments();
   const router = useRouter();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [unreachable, setUnreachable] = useState(false);
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -55,21 +62,29 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     let cancelled = false;
+    let again: ReturnType<typeof setTimeout> | null = null;
     api
       .getMyProfile()
       .then((user) => {
-        if (!cancelled) setOnboarded(user.profile?.onboardingComplete ?? false);
+        if (cancelled) return;
+        setUnreachable(false);
+        setOnboarded(user.profile?.onboardingComplete ?? false);
       })
-      .catch(() => {
-        // Profile fetch failing shouldn't strand the user — treat as
-        // not-yet-onboarded so onboarding can create it.
-        if (!cancelled) setOnboarded(false);
+      .catch((err) => {
+        if (cancelled) return;
+        // Only the server saying "no such person" means setup. Anything else
+        // is a bad connection, and sending someone who's been here for months
+        // back to "Hi, we're glad you're here" could overwrite their profile.
+        if (isMissing(err)) return setOnboarded(false);
+        setUnreachable(true);
+        again = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
       });
     return () => {
       cancelled = true;
+      if (again) clearTimeout(again);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSignedIn]);
+  }, [isSignedIn, attempt]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -95,8 +110,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
           if (user.profile?.onboardingComplete) setOnboarded(true);
           else router.replace("/onboarding" as never);
         })
-        .catch(() => {
-          if (!cancelled) router.replace("/onboarding" as never);
+        .catch((err) => {
+          if (cancelled) return;
+          if (isMissing(err)) return router.replace("/onboarding" as never);
+          // Ask again from the top rather than guess.
+          setOnboarded(null);
+          setAttempt((n) => n + 1);
         });
       return () => {
         cancelled = true;
@@ -108,14 +127,19 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }, [isLoaded, isSignedIn, onboarded, segments, router]);
 
   if (!isLoaded || (isSignedIn && onboarded === null)) {
-    return <BootScreen />;
+    return <BootScreen unreachable={unreachable} onRetry={() => setAttempt((n) => n + 1)} />;
   }
 
   return <>{children}</>;
 }
 
+/** How long before trying the connection again by itself. */
+const RETRY_MS = 5000;
+
+const isMissing = (err: unknown) => err instanceof ApiRequestError && err.status === 404;
+
 /** Shown while the session and profile resolve — the brand, not a black frame. */
-function BootScreen() {
+function BootScreen({ unreachable = false, onRetry }: { unreachable?: boolean; onRetry?: () => void }) {
   return (
     <View
       style={{
@@ -131,6 +155,14 @@ function BootScreen() {
       >
         <BrandMark size={84} />
         <Txt variant="title">Kinextion</Txt>
+        {unreachable ? (
+          <View style={{ alignItems: "center", gap: space.lg, paddingHorizontal: space.xxl }}>
+            <Txt variant="body" c={color.textMuted} style={{ textAlign: "center" }}>
+              We can&apos;t reach Kinextion right now. Everything you&apos;ve saved is safe, and we&apos;ll keep trying.
+            </Txt>
+            <Button label="Try again" variant="secondary" onPress={() => onRetry?.()} />
+          </View>
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -205,11 +237,23 @@ export default function RootLayout() {
                 options={{ headerShown: true }}
               />
               <Stack.Screen
+                name="features/exercise/[id]"
+                options={{ headerShown: true }}
+              />
+              <Stack.Screen
+                name="features/plans"
+                options={{ headerShown: true }}
+              />
+              <Stack.Screen
+                name="features/plan/[id]"
+                options={{ headerShown: true }}
+              />
+              <Stack.Screen
                 name="features/environment"
                 options={{ headerShown: true }}
               />
               <Stack.Screen
-                name="features/pose-preview"
+                name="features/pose"
                 options={{ headerShown: true }}
               />
               <Stack.Screen
@@ -230,6 +274,14 @@ export default function RootLayout() {
               />
               <Stack.Screen
                 name="discover/response/[id]"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                name="discover/feed"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                name="discover/conversations"
                 options={{ headerShown: false }}
               />
               <Stack.Screen
@@ -290,6 +342,10 @@ export default function RootLayout() {
               />
               <Stack.Screen
                 name="settings/about"
+                options={{ headerShown: true }}
+              />
+              <Stack.Screen
+                name="settings/blocked"
                 options={{ headerShown: true }}
               />
               <Stack.Screen name="simulate" options={{ headerShown: true }} />

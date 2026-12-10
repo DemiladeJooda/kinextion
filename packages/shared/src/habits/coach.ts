@@ -113,7 +113,7 @@ export function coachFor(category: string): "altheo" | "kairo" {
 
 /** The question, worded once so the card and the model agree. */
 export function whatWouldItTake(habitName: string): string {
-  return `What would it take to make ${habitName.toLowerCase()} easier tomorrow?`;
+  return `What would it take to make “${habitName}” easier tomorrow?`;
 }
 
 /** One-tap answers, so typing is optional. */

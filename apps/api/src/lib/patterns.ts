@@ -6,7 +6,8 @@
  */
 
 import { prisma } from "@kinextion/database";
-import { correlateByDate, toDateString, type DailyPoint } from "@kinextion/shared";
+import { aiAllowedProviders } from "./ai-data.js";
+import { correlateByDate, splitAverages, toDateString, type DailyPoint, type SplitAverages } from "@kinextion/shared";
 
 export interface PatternInsight {
   metricType: string;
@@ -14,6 +15,16 @@ export interface PatternInsight {
   summary: string;
   r: number;
   n: number;
+  /** What it moves with. */
+  with: "mood" | "habits";
+  /** The average on days above and below the middle, for drawing. Left out when it's thin or doesn't show the pattern. */
+  split?: SplitAverages;
+}
+
+/** A correlation and a split can disagree on odd data. Then the picture would contradict the words, so there isn't one. */
+function splitFor(series: DailyPoint[], other: DailyPoint[], r: number): { split?: SplitAverages } {
+  const split = splitAverages(series, other);
+  return split && Math.sign(split.high - split.low) === Math.sign(r) ? { split } : {};
 }
 
 const METRIC_LABEL: Record<string, string> = {
@@ -43,7 +54,8 @@ export async function computePatterns(userId: string): Promise<PatternInsight[]>
   since.setDate(since.getDate() - LOOKBACK_DAYS);
 
   const [metrics, moodEntries, habitLogs] = await Promise.all([
-    prisma.wearableMetric.findMany({ where: { userId, date: { gte: since } } }),
+    // These are read back to the guides, so only sources that allow it.
+    prisma.wearableMetric.findMany({ where: { userId, date: { gte: since }, provider: aiAllowedProviders } }),
     prisma.moodEntry.findMany({ where: { userId, createdAt: { gte: since } } }),
     prisma.habitLog.findMany({ where: { userId, date: { gte: since } } }),
   ]);
@@ -95,6 +107,8 @@ export async function computePatterns(userId: string): Promise<PatternInsight[]>
         metricType,
         r: moodCorr.r,
         n: moodCorr.n,
+        with: "mood",
+        ...splitFor(series, moodSeries, moodCorr.r),
         summary: `Days with more ${label} tend to come with a ${direction} mood (based on ${moodCorr.n} overlapping days).`,
       });
     }
@@ -106,6 +120,8 @@ export async function computePatterns(userId: string): Promise<PatternInsight[]>
         metricType,
         r: habitCorr.r,
         n: habitCorr.n,
+        with: "habits",
+        ...splitFor(series, habitSeries, habitCorr.r),
         summary: `Days with more ${label} tend to come with ${direction} habits completed (based on ${habitCorr.n} overlapping days).`,
       });
     }

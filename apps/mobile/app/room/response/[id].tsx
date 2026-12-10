@@ -29,6 +29,7 @@ import {
 
 import { Button, Card, Field, Label, Txt } from "../../../components/ui";
 import { useApi } from "../../../hooks/useApi";
+import { reportOrBlockPerson } from "../../../lib/report";
 import { color, radius, space, tint } from "../../../theme";
 
 const VERDICT_LABEL: Record<ReactionVerdict, string> = {
@@ -38,7 +39,7 @@ const VERDICT_LABEL: Record<ReactionVerdict, string> = {
 };
 
 export default function ResponseScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const api = useApi();
   const router = useRouter();
   // One player for both kinds: expo-video plays audio files too, and its
@@ -48,6 +49,7 @@ export default function ResponseScreen() {
   });
 
   const [playback, setPlayback] = useState<PlaybackView | null>(null);
+  const speaker = name ?? null;
   const [comments, setComments] = useState<CommentView[]>([]);
   const [reaction, setReaction] = useState<ReactionVerdict | null>(null);
   const [draft, setDraft] = useState("");
@@ -160,6 +162,8 @@ export default function ResponseScreen() {
 
           <Pressable
             onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
             style={{
               position: "absolute",
               top: space.md,
@@ -170,6 +174,30 @@ export default function ResponseScreen() {
             }}
           >
             <Ionicons name="chevron-back" size={20} color={color.text} />
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              id &&
+              void reportOrBlockPerson({
+                name: speaker,
+                report: (input) => api.reportResponse(id, input),
+                block: () => api.blockAuthor({ responseId: id }),
+                onBlocked: () => router.back(),
+              })
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Report or block"
+            hitSlop={8}
+            style={{
+              position: "absolute",
+              top: space.md,
+              right: space.md,
+              padding: space.sm,
+              borderRadius: radius.pill,
+              backgroundColor: color.scrim,
+            }}
+          >
+            <Ionicons name="ellipsis-horizontal" size={20} color={color.text} />
           </Pressable>
         </View>
 
@@ -206,11 +234,30 @@ export default function ResponseScreen() {
           <Label c={color.textFaint}>Comments</Label>
           {comments.map((comment) => (
             <Card key={comment.id} style={{ marginBottom: space.xs }} padded={false}>
-              <View style={{ padding: space.sm }}>
-                <Txt variant="small" c={color.textMuted}>
-                  {comment.author.displayName ?? "A member"}
-                </Txt>
-                <Txt variant="body">{comment.body ?? "comment deleted"}</Txt>
+              <View style={{ padding: space.sm, flexDirection: "row", gap: space.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Txt variant="small" c={color.textMuted}>
+                    {comment.author.displayName ?? "A member"}
+                  </Txt>
+                  <Txt variant="body">{comment.body ?? "comment deleted"}</Txt>
+                </View>
+                {!comment.isMine && !comment.deleted ? (
+                  <Pressable
+                    onPress={() =>
+                      void reportOrBlockPerson({
+                        name: comment.author.displayName,
+                        report: (input) => api.reportComment(comment.id, input),
+                        block: () => api.blockAuthor({ commentId: comment.id }),
+                        onBlocked: () => void load(),
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Report or block ${comment.author.displayName ?? "this member"}`}
+                    hitSlop={10}
+                  >
+                    <Ionicons name="ellipsis-horizontal" size={16} color={color.textFaint} />
+                  </Pressable>
+                ) : null}
               </View>
             </Card>
           ))}

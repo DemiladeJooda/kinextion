@@ -5,7 +5,7 @@
  */
 
 import { prisma, Prisma } from "@kinextion/database";
-import type { Understanding } from "@kinextion/shared";
+import { findInvolvement, type Understanding } from "@kinextion/shared";
 import { upsertFacts } from "../../lib/memory/store.js";
 import type { ExtractedFact } from "../../lib/memory/extract.js";
 
@@ -26,13 +26,16 @@ export function factsFrom(u: Understanding): ExtractedFact[] {
   });
 
   const facts: ExtractedFact[] = [
-    fact("core", "goal", "goal:first_focus", `Came to Kinextion for help with ${u.area.toLowerCase()}${u.specifics.length ? `, specifically: ${u.specifics.join("; ").toLowerCase()}` : ""}.`),
+    fact("core", "goal", "goal:first_focus", `Came to Kinextion for help with this: ${u.area}.${u.specifics.length ? ` What better looks like: ${u.specifics.join("; ")}.` : ""}`),
   ];
   if (u.coreWhy) facts.push(fact("core", "identity", "identity:core_why", `Why it really matters to them, in their words: ${u.coreWhy}`));
   if (u.whyLadder.length > 1) facts.push(fact("core", "identity", "identity:why_path", `How they got to that reason: ${u.whyLadder.join(" → ")}`));
   if (u.routine) facts.push(fact("pattern", "context", "context:existing_routine", `Asked if they have a routine for this: ${u.routine}.`));
   if (u.obstacles.length) facts.push(fact("pattern", "constraint", "constraint:usual_obstacles", `What usually gets in their way: ${u.obstacles.join("; ")}.`));
   if (u.helpStyle) facts.push(fact("core", "preference", "preference:help_style", STYLE[u.helpStyle]));
+  const level = findInvolvement(u.involvement);
+  if (level) facts.push(fact("core", "preference", "preference:involvement", `How far they'll let the guides in: "${level.label}" (${level.forGuides}).`));
+  if (u.helpStyleOwn) facts.push(fact("core", "preference", "preference:help_style_own", `How they asked to be helped, in their words: ${u.helpStyleOwn}`));
   return facts;
 }
 

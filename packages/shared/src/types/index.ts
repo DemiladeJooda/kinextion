@@ -54,6 +54,11 @@ export interface UserPreferences {
   currentlyWorkingOut?: boolean;
   /** Guides may read today's and tomorrow's calendar events live. Never stored. */
   calendarDetail?: boolean;
+  /** How far the guides go past talking: just talk, suggest tools, or set them up. */
+  supportTools?: "talk" | "suggest" | "set_up";
+  supportToolKinds?: ("app_limits" | "quiet_hours" | "adult_filter" | "reminders")[];
+  /** How far they'll let the guides in: just talk, body and day, phone too, or all in. */
+  involvement?: "talk" | "body" | "phone" | "all";
 }
 
 // ─── Kinextion Score ─────────────────────────────────────────────

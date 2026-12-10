@@ -15,12 +15,15 @@ import type { DiscoverResponseView } from "@kinextion/shared";
 
 import { Label, PressCard, ScreenHeader, Txt } from "../../../components/ui";
 import { useApi } from "../../../hooks/useApi";
+import { reportOrBlockPerson } from "../../../lib/report";
 import { color, radius, space, tint } from "../../../theme";
 
 export default function DiscoverResponseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useApi();
   const router = useRouter();
+  // Opened from a link there may be nothing behind it, so land on Connect.
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)/community" as never));
   const seed = useRef(Crypto.randomUUID());
 
   const player = useVideoPlayer(null, (p) => {
@@ -88,7 +91,9 @@ export default function DiscoverResponseScreen() {
           </View>
         )}
         <Pressable
-          onPress={() => router.back()}
+          onPress={leave}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           style={{
             position: "absolute",
             top: space.md,
@@ -100,6 +105,31 @@ export default function DiscoverResponseScreen() {
         >
           <Ionicons name="chevron-back" size={20} color={color.text} />
         </Pressable>
+        {view ? (
+          <Pressable
+            onPress={() =>
+              void reportOrBlockPerson({
+                name: view.item.speaker.displayName,
+                report: (input) => api.reportResponse(view.item.id, input),
+                block: () => api.blockAuthor({ responseId: view.item.id }),
+                onBlocked: leave,
+              })
+            }
+            accessibilityRole="button"
+            accessibilityLabel="Report or block"
+            hitSlop={8}
+            style={{
+              position: "absolute",
+              top: space.md,
+              right: space.md,
+              padding: space.sm,
+              borderRadius: radius.pill,
+              backgroundColor: color.scrim,
+            }}
+          >
+            <Ionicons name="ellipsis-horizontal" size={20} color={color.text} />
+          </Pressable>
+        ) : null}
       </View>
 
       <ScrollView contentContainerStyle={{ padding: space.xl }} showsVerticalScrollIndicator={false}>

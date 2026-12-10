@@ -16,13 +16,13 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Kinextion",
+  title: "Privacy Policy · Kinextion",
   description:
     "What Kinextion collects, why, who it's shared with, and how to get rid of it.",
 };
 
 /** Kept in one place so the page and the terms agree on the date. */
-const LAST_UPDATED = "24 October 2026";
+const LAST_UPDATED = "7 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -57,8 +57,7 @@ export default function PrivacyPage() {
         <H3>Because you connected something</H3>
         <List
           items={[
-            "Wearables (Strava, Whoop, Oura): activity, workouts, steps, sleep, heart-rate variability and resting heart rate, on the days those services report them. If you link a habit to one of them, we use those readings to mark the habit done for you. Those days are shown as logged automatically and you can undo them.",
-            "Apple Health or Health Connect, if you connect it: daily totals only (steps, workout minutes, sleep minutes) for the last few days, read on your phone with your permission. Individual readings never leave your phone, and this data is never used for advertising.",
+            "Apple Health or Health Connect, if you connect it: one figure a day for the last few days (steps, workout and sleep minutes, resting heart rate, heart-rate variability, active calories, and blood pressure or weight if you record them), read on your phone with your permission. Your guides' AI receives averages of these to answer you. If you link a habit to it, it marks the habit done for you, and you can undo that. Individual readings never leave your phone, and this data is never used for advertising.",
             "Calendars (Google, Microsoft): only the shape of your days — when your first commitment is, how many minutes are booked, and where the longest free block sits. Event titles, attendees, locations and descriptions are discarded before anything is stored. Only if you separately switch on “Let your guides see today’s events” in the app do the guides read the titles and times of today’s and tomorrow’s events while answering you. Those are read live for that reply and are never stored. Attendees, locations and descriptions are never requested.",
           ]}
         />
@@ -69,6 +68,8 @@ export default function PrivacyPage() {
             "Your daily Kinextion Score and its components.",
             "Recommendations we generated and whether you acted on or skipped them.",
             "Short factual notes distilled from your conversations — for example a stated goal or an injury to work around — so a guide doesn't ask you the same question every week.",
+            "Usage stats from the app: when you open it, how long it stays open, which screens you visit (by screen, never what's on them), and your phone's platform and app version. They're tied to your account so we can see how often people come back, and they help us plan capacity and cost. Never what you write or say, never sold, never sent to an analytics company. Kept six months, deleted with your account, and you can turn them off in Privacy and data.",
+            "Reports and blocks: if you report something in a community or something a guide said, we keep the report, and for a guide reply a copy of that reply, so the team can review it. If you block someone, we keep that so their posts stay hidden from you.",
           ]}
         />
 
@@ -86,12 +87,17 @@ export default function PrivacyPage() {
         <p>
           When you talk to a guide, your phone&apos;s own speech recognition turns what you say into
           text. Where your phone supports it, that happens on the phone. Otherwise your phone&apos;s
-          speech service (Apple&apos;s or Google&apos;s) does it, under their terms. Kinextion only
-          receives the text, and we never record or keep audio of your conversations.
+          speech service (Apple&apos;s or Google&apos;s) does it, under their terms.
+        </p>
+        <p className="mt-4">
+          On a phone where that isn&apos;t available, the app records the short clip you speak and
+          sends it to our server, which passes it to a transcription service (OpenAI or ElevenLabs)
+          to turn it into text. The clip is dropped as soon as the text comes back: we never keep
+          audio of your conversations, only the text, as your message.
         </p>
         <p className="mt-4">
           Replies are read aloud by your phone&apos;s built-in voice. If we switch on a premium voice,
-          the text of the guide&apos;s reply is sent to that voice provider (currently OpenAI) to
+          the text of the guide&apos;s reply is sent to that voice provider (OpenAI or ElevenLabs) to
           be spoken. The audio is played and then deleted from your phone.
         </p>
       </Section>
@@ -132,11 +138,14 @@ export default function PrivacyPage() {
         <List
           items={[
             "Anthropic processes the text of your conversations and the context we send with them, in order to generate replies. It is a processor acting on our instructions.",
-            "If a premium voice is on, the voice provider (currently ElevenLabs) receives the text of guides' replies in order to speak them. Nothing you say is sent to it.",
+            "If a premium voice is on, the voice provider (OpenAI or ElevenLabs) receives the text of guides' replies in order to speak them.",
+            "If your phone can't turn speech into text itself, the transcription service (OpenAI or ElevenLabs) receives the short clip you spoke, to return the text. It isn't kept.",
+            "OpenAI receives the photos you take to make an avatar, and draws it. See Your avatar above.",
             "Members of a community you join see what you post there, and any habit you choose to share with it.",
             "Clerk handles sign-in and holds your email address and authentication credentials.",
             "Our database is hosted with a managed Postgres provider.",
-            "Strava, Whoop, Oura, Google and Microsoft receive nothing from us. The connection is one-way: we read what you authorised, and you can revoke it at any time from their side or ours.",
+            "Google and Microsoft receive nothing from us when you connect a calendar. The connection is one-way: we read what you authorised, and you can revoke it at any time from their side or ours.",
+            "Spotify, Apple Music and YouTube Music: Kinextion only opens them. It reads nothing from your account there. Where you listen, and any playlist link you add, stay on your phone.",
             "A therapist, only if you switch it on. The Therapist Starter Pack is off by default, opt-in for each category separately, and revocable. Nothing is shared with anyone until you do that.",
           ]}
         />

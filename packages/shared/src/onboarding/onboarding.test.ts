@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GET_TO_KNOW, habitFromProposal, nextGetToKnow, type HabitProposal } from "./index.js";
+import { GET_TO_KNOW, GOAL_MAX, habitFromProposal, negotiateTurnSchema, nextGetToKnow, sessionContext, understandingSchema, whyTurnSchema, type HabitProposal } from "./index.js";
 import { AVATAR_ACTIVITIES, activityFor, avatarPrompt, avatarRequestSchema } from "../avatar/index.js";
 import { createHabitSchema, onboardingSchema } from "../schemas/index.js";
 
@@ -25,6 +25,30 @@ describe("habitFromProposal", () => {
     const habit = habitFromProposal({ ...proposal, daysPerWeek: 7 }, undefined, "physical");
     expect(habit.frequency).toBe("daily");
     expect(createHabitSchema.safeParse(habit).success).toBe(true);
+  });
+});
+
+describe("what someone can say in onboarding", () => {
+  const ownWords = "I want to run three mornings a week and feel less wired at night.";
+
+  it("takes a goal in their own words all the way through", () => {
+    expect(ownWords.length).toBeGreaterThan(60);
+    expect(whyTurnSchema.safeParse({ area: ownWords }).success).toBe(true);
+    expect(negotiateTurnSchema.safeParse({ area: ownWords }).success).toBe(true);
+    expect(understandingSchema.safeParse({ area: ownWords }).success).toBe(true);
+    expect(onboardingSchema.safeParse({ displayName: "Dee", primaryGoals: [ownWords] }).success).toBe(true);
+  });
+
+  it("never sends more than the routes accept", () => {
+    const sent = sessionContext({
+      name: "n".repeat(80),
+      area: "a".repeat(GOAL_MAX + 40),
+      specifics: Array.from({ length: 12 }, (_, i) => `thing ${i}`),
+      obstacles: Array.from({ length: 12 }, () => "o".repeat(200)),
+      turns: Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? ("you" as const) : ("guide" as const), text: "t".repeat(2000) })),
+    });
+    expect(whyTurnSchema.safeParse(sent).success).toBe(true);
+    expect(sent.turns[sent.turns.length - 1].role).toBe("you");
   });
 });
 

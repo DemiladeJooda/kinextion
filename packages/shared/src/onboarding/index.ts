@@ -2,7 +2,8 @@
  * What Kinextion asks when you arrive, and what it saves for later.
  *
  * Onboarding asks only what it needs to help today: what's wrong, specifically,
- * what's been in the way, and why it matters. Everything else (your days, your
+ * what's blocking them day to day, how far they'll let the guides in, and why
+ * it matters. Everything else (your days, your
  * home, your kit, whether you see a therapist) arrives later, one question at
  * a time, each saying why it's being asked.
  */
@@ -135,18 +136,121 @@ export const HELP_STYLES = [
 
 export type HelpStyleId = (typeof HELP_STYLES)[number]["id"];
 
+/**
+ * How far they'll let the guides in, asked at onboarding as "How can we help
+ * you best?". It's the first read on how much someone wants AI in their data,
+ * and it sets three things at once: how hard the guides push, how far they go
+ * past talking (supportTools), and whether they may read calendar events.
+ *
+ * Ordered from least to most. Each step includes the ones before it. Honest
+ * about the phone: iOS never lets an app see browsing or what happens inside
+ * other apps, only limits the person chose through Screen Time (see
+ * docs/support-tools.md). Permissions are still asked one at a time, when
+ * they're first needed; this only says how far they're happy to go.
+ */
+export const INVOLVEMENT_LEVELS = [
+  {
+    id: "talk",
+    label: "Just talk with me",
+    note: "Only what you tell us. Nothing from your phone.",
+    intensity: "gentle",
+    supportTools: "talk",
+    calendarDetail: false,
+    forGuides: "only what they tell you; don't ask to connect anything unless they bring it up",
+  },
+  {
+    id: "body",
+    label: "Learn from my body and my day",
+    note: "Sleep, steps and workouts from Apple Health, and how full your calendar is.",
+    intensity: "balanced",
+    supportTools: "suggest",
+    calendarDetail: false,
+    forGuides: "happy to connect Apple Health and their calendar; offer it when it would make your help more specific",
+  },
+  {
+    id: "phone",
+    label: "Help with my phone habits too",
+    note: "Also time limits on apps like Instagram or TikTok, set together through Screen Time.",
+    intensity: "balanced",
+    supportTools: "set_up",
+    calendarDetail: false,
+    forGuides: "health, calendar, and help putting Screen Time limits on the apps that pull at them",
+  },
+  {
+    id: "all",
+    label: "All in. Use whatever helps",
+    note: "Health, your calendar's events, Screen Time and nudges at the right moment. You can pull any of it back.",
+    intensity: "intense",
+    supportTools: "set_up",
+    calendarDetail: true,
+    forGuides: "everything the app can use; be proactive, connect the dots across their data, and nudge at the right moment",
+  },
+] as const;
+
+export type InvolvementId = (typeof INVOLVEMENT_LEVELS)[number]["id"];
+export const involvementSchema = z.enum(["talk", "body", "phone", "all"]);
+
+export function findInvolvement(id: string | undefined | null) {
+  return INVOLVEMENT_LEVELS.find((l) => l.id === id);
+}
+
+/**
+ * Kinextion doesn't compare. Said in onboarding and in the guides' rules:
+ * people start from different places, carry different things and are driven
+ * by different reasons, so the only person to measure against is who you
+ * were last week.
+ */
+export const NO_COMPARISON =
+  "Kinextion never compares you to anyone. Everyone's path, situation and reasons are different, so the only person we measure you against is you.";
+
+/**
+ * The longest goal someone can write in their own words. The inputs, the
+ * session routes and the saved profile all use this one number: when they
+ * disagreed, a goal the app had accepted was refused by the API.
+ */
+export const GOAL_MAX = 160;
+
+/** How much of a session is sent back each time. Longer talks keep the latest. */
+export const SESSION_TURNS_MAX = 14;
+export const SPECIFICS_MAX = 8;
+
+/** Fits what someone gave us into what the session routes accept, rather than failing on it. */
+export function sessionContext<T extends { name?: string; area: string; specifics: readonly string[]; routine?: string; obstacles: readonly string[]; turns: readonly SessionTurn[] }>(input: T) {
+  return {
+    ...(input.name ? { name: input.name.slice(0, 50) } : {}),
+    area: input.area.trim().slice(0, GOAL_MAX),
+    specifics: input.specifics.slice(0, SPECIFICS_MAX).map((s) => s.slice(0, 120)),
+    ...(input.routine ? { routine: input.routine.slice(0, 60) } : {}),
+    obstacles: input.obstacles.slice(0, 8).map((s) => s.slice(0, 120)),
+    turns: input.turns.slice(-SESSION_TURNS_MAX).map((t) => ({ role: t.role, text: t.text.slice(0, 1500) })),
+  };
+}
+
 export const understandingSchema = z.object({
-  area: z.string().trim().min(1).max(60),
-  specifics: z.array(z.string().trim().min(1).max(120)).max(6).default([]),
+  area: z.string().trim().min(1).max(GOAL_MAX),
+  specifics: z.array(z.string().trim().min(1).max(120)).max(SPECIFICS_MAX).default([]),
   routine: z.string().trim().max(60).optional(),
   obstacles: z.array(z.string().trim().min(1).max(120)).max(8).default([]),
   helpStyle: z.enum(["straight", "gentle", "plan", "why"]).optional(),
+  /** How they want to be helped, in their own words, beside or instead of a preset. */
+  helpStyleOwn: z.string().trim().min(1).max(160).optional(),
+  /** How far they'll let the guides in (INVOLVEMENT_LEVELS). */
+  involvement: involvementSchema.optional(),
   /** From what they want, down to the real reason, in their words. */
   whyLadder: z.array(z.string().trim().min(1).max(160)).max(8).default([]),
   coreWhy: z.string().trim().max(200).optional(),
 });
 
 export type Understanding = z.infer<typeof understandingSchema>;
+
+/**
+ * The first thing anyone hears from Kairo: who they are, and why there are two
+ * guides. The same for everyone, so the app says it at once while Kairo thinks
+ * about their goal. The API tells Kairo it has been said. A belief, not a claim.
+ */
+export function kairoHello(name?: string): string {
+  return `Hi${name?.trim() ? ` ${name.trim()}` : ""}, I'm Kairo, one of your two AI guides. We believe health has two sides that keep pulling on each other: your body and your day, and what's going on underneath. A rough night makes everything feel heavier, and a heavy mind makes for a rough night. Work on only one, and the other can quietly undo it. That's why there are two of us.`;
+}
 
 /** One side of the conversation, as the session routes receive it. */
 export const sessionTurnSchema = z.object({
@@ -158,11 +262,11 @@ export type SessionTurn = z.infer<typeof sessionTurnSchema>;
 
 export const whyTurnSchema = z.object({
   name: z.string().trim().max(50).optional(),
-  area: z.string().trim().min(1).max(60),
-  specifics: z.array(z.string().trim().max(120)).max(6).default([]),
+  area: z.string().trim().min(1).max(GOAL_MAX),
+  specifics: z.array(z.string().trim().max(120)).max(SPECIFICS_MAX).default([]),
   routine: z.string().trim().max(60).optional(),
   obstacles: z.array(z.string().trim().max(120)).max(8).default([]),
-  turns: z.array(sessionTurnSchema).max(14).default([]),
+  turns: z.array(sessionTurnSchema).max(SESSION_TURNS_MAX).default([]),
 });
 
 export type WhyTurnInput = z.infer<typeof whyTurnSchema>;
@@ -190,7 +294,11 @@ export type HabitProposal = z.infer<typeof habitProposalSchema>;
 
 export const negotiateTurnSchema = whyTurnSchema.extend({
   helpStyle: z.enum(["straight", "gentle", "plan", "why"]).optional(),
+  helpStyleOwn: z.string().trim().min(1).max(160).optional(),
+  involvement: involvementSchema.optional(),
   coreWhy: z.string().trim().max(200).optional(),
+  /** What they told Kairo, in short, so Althea doesn't plan around the wrong life. */
+  said: z.array(z.string().trim().min(1).max(800)).max(6).optional(),
   proposal: habitProposalSchema.optional(),
 });
 

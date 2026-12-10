@@ -36,6 +36,8 @@ export const GUIDANCE_FILES: Record<AITask, string[]> = {
   community: ["community.md"],
   memoryExtract: ["memory.md"],
   polish: ["polish.md"],
+  formLookup: [],
+  poseCheck: [],
   memorySummary: ["memory.md"],
 };
 

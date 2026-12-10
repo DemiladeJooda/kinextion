@@ -84,6 +84,7 @@ interface State {
   }[];
   chestEntries: ChestEntryRecord[];
   chestProposals: ChestProposalRecord[];
+  blocks: { blockerId: string; blockedId: string; at: Date }[];
   nextId: number;
 }
 
@@ -116,6 +117,7 @@ export class MemoryCommunityStore implements CommunityStore {
     strikes: [],
     chestEntries: [],
     chestProposals: [],
+    blocks: [],
     nextId: 1,
   };
   private inTransaction = false;
@@ -457,6 +459,19 @@ export class MemoryCommunityStore implements CommunityStore {
 
   async displayNames(userIds: string[]) {
     return new Map(userIds.map((id) => [id, this.state.names.get(id) ?? null]));
+  }
+
+  async blockedBy(userId: string) {
+    return new Set(this.state.blocks.filter((b) => b.blockerId === userId).map((b) => b.blockedId));
+  }
+
+  async listBlocks(userId: string) {
+    return this.state.blocks.filter((b) => b.blockerId === userId).map((b) => ({ userId: b.blockedId, at: b.at }));
+  }
+
+  async setBlock(blockerId: string, blockedId: string, blocked: boolean, at: Date) {
+    this.state.blocks = this.state.blocks.filter((b) => !(b.blockerId === blockerId && b.blockedId === blockedId));
+    if (blocked) this.state.blocks.push({ blockerId, blockedId, at });
   }
 
   // ── Cycles ─────────────────────────────────────────────────────

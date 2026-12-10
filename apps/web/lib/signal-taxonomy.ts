@@ -75,8 +75,8 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "cycle", label: "Cycle phase", example: "Luteal · lighter week", does: "It affects people differently, so it learns your pattern.", category: "body", tier: "core", sources: ["health"], status: "next" },
 
   // Daily: the state of today.
-  { id: "oura", label: "Oura sleep", example: "Sleep 71 · readiness 64", does: "Last night reshapes today's plan.", category: "body", tier: "daily", sources: ["oura"], status: "live" },
-  { id: "whoop", label: "Whoop recovery", example: "Recovery 62% · HRV 41 ms", does: "Today's effort moves with your recovery.", category: "body", tier: "daily", sources: ["whoop"], status: "live" },
+  { id: "oura", label: "Oura sleep", example: "Sleep 71 · readiness 64", does: "Last night reshapes today's plan.", category: "body", tier: "daily", sources: ["oura"], status: "next" },
+  { id: "whoop", label: "Whoop recovery", example: "Recovery 62% · HRV 41 ms", does: "Today's effort moves with your recovery.", category: "body", tier: "daily", sources: ["whoop"], status: "next" },
   { id: "checkin", label: "Mood check-in", example: "Mood 4 · stress up · slept badly", does: "Kairo sees a hard week while it's still this week.", category: "mind", tier: "daily", sources: ["you"], status: "live" },
   { id: "people", label: "Your days & people", example: "Night shifts · two kids", does: "Advice fits the life you actually have.", category: "context", tier: "daily", sources: ["you"], status: "live" },
   { id: "watch", label: "Apple Watch", example: "Resting HR 58 · 42 active min", does: "Heart and workout data with no manual logging.", category: "body", tier: "daily", sources: ["health"], status: "next" },
@@ -85,7 +85,7 @@ export const SIGNALS: readonly SignalDef[] = [
 
   // Pattern: only meaningful in aggregate.
   { id: "momentum", label: "Habit momentum", example: "18 of 21 days · miss forgiven", does: "One slip never resets you to zero.", category: "habits", tier: "pattern", sources: ["habits"], status: "live" },
-  { id: "strava", label: "Strava", example: "94 workout minutes this week", does: "Logs your habit for you when the run happens.", category: "habits", tier: "pattern", sources: ["strava"], status: "live" },
+  { id: "strava", label: "Strava", example: "94 workout minutes this week", does: "Logs your habit for you when the run happens.", category: "habits", tier: "pattern", sources: ["strava"], status: "next" },
   { id: "steps", label: "Steps", example: "4,820 today · 6,000 usual", does: "The walk with the dog counts.", category: "habits", tier: "pattern", sources: ["oura", "health"], status: "live" },
   { id: "sleep-rhythm", label: "Sleep rhythm", example: "Bedtime drifts 43 minutes", does: "Regularity, not just hours slept.", category: "habits", tier: "pattern", sources: ["oura", "health"], status: "next" },
   { id: "mindful", label: "Mindful minutes", example: "Last session 6 days ago", does: "Surfaces the reset you've been skipping.", category: "mind", tier: "pattern", sources: ["health"], status: "next" },

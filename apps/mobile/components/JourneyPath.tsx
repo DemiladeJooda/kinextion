@@ -82,7 +82,6 @@ export function JourneyPath() {
     return [t, along(t)] as const;
   });
   const head = mine[mine.length - 1];
-  const done = progress >= 1;
 
   return (
     <View style={{ gap: space.lg }}>
@@ -102,7 +101,7 @@ export function JourneyPath() {
               stroke={color.borderStrong}
               strokeDasharray="3 6"
             />
-            <SvgText x={width - PAD} y={y(ARRIVED) - 6} fill={color.textFaint} fontSize={10} textAnchor="end">
+            <SvgText x={PAD} y={y(ARRIVED) - 8} fill={color.textFaint} fontSize={11} textAnchor="start">
               Feels like you
             </SvgText>
             {others.map((pts, i) => (
@@ -144,10 +143,6 @@ export function JourneyPath() {
           );
         })}
       </View>
-
-      <Txt variant="small" c={color.textMuted} style={{ opacity: done ? 1 : 0 }}>
-        Your path won't look like anyone else's, and it doesn't need to. Your guides walk it with you, at your pace.
-      </Txt>
     </View>
   );
 }

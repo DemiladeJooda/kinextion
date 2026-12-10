@@ -60,6 +60,7 @@ vi.mock("@kinextion/database", () => {
     prisma: {
       user: { findUnique: async () => user, create: async () => user },
       message: {
+      count: async () => 0,
         create: async ({ data }: { data: Record<string, unknown> }) => {
           saved.push(data);
           return data;

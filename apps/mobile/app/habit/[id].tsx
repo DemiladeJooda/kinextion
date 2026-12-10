@@ -9,7 +9,8 @@
  * exactly as it was.
  *
  * Composition: the habit name in the serif, its numbers and calendar on the
- * page, then the plan to change, then where it connects, then retiring. No
+ * page, how it adds up to the bigger goal (with one sourced finding), then the
+ * plan to change, then where it connects, then retiring. No
  * cards; hairlines and space divide the sections.
  */
 
@@ -28,6 +29,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { WELLNESS_LABELS, activityFor, type DisplayFields, type PolishedField } from "@kinextion/shared";
 import { HabitProgress } from "../../components/ProgressCards";
 import { HabitConnections } from "../../components/HabitConnections";
+import { HabitStory, pathSteps } from "../../components/HabitPath";
+import { useMe } from "../../components/Presence";
 import {
   HabitForm,
   toCreateInput,
@@ -41,6 +44,7 @@ export default function EditHabitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { habits, editHabit, archiveHabit, showStreaks } = useAppState();
+  const me = useMe();
 
   const habit = habits.find((h) => h.id === id);
 
@@ -141,6 +145,27 @@ export default function EditHabitScreen() {
     );
   };
 
+  const progress = (
+    <View style={{ marginTop: space.xxxl }}>
+      <HabitProgress habit={habit} showStreaks={showStreaks} />
+    </View>
+  );
+  // Where this small thing leads, and the research that says it can.
+  const story = (
+    <View style={{ marginTop: space.section }}>
+      <HabitStory
+        habit={{ name: habit.name, anchor: habit.cue, tiny: habit.response, full: habit.fullVersion, category: habit.category }}
+        steps={pathSteps({
+          tiny: habit.display.response || habit.response,
+          name: habit.name,
+          identity: me.identity ? `I'm ${me.identity.replace(/\.$/, "")}` : null,
+          why: habit.display.craving || habit.craving,
+        })}
+        accent={categoryColor[habit.category]}
+      />
+    </View>
+  );
+
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: color.bg }}
@@ -176,9 +201,18 @@ export default function EditHabitScreen() {
             </Txt>
           ) : null}
 
-          <View style={{ marginTop: space.xxxl }}>
-            <HabitProgress habit={habit} showStreaks={showStreaks} />
-          </View>
+          {/* Until there's something to show, where this leads comes before an empty chart. */}
+          {habit.month.kept === 0 && !habit.consistency ? (
+            <>
+              {story}
+              {progress}
+            </>
+          ) : (
+            <>
+              {progress}
+              {story}
+            </>
+          )}
 
           <View style={{ marginTop: space.xxxl }}>
             <Divider />

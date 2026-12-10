@@ -269,7 +269,7 @@ const DALLAS_GROUPS: Omit<RemoteNearbyGroup, "distanceKm">[] = [
 export const DEMO_MEDIA = {
   audio: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3",
   video:
-    "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
+    "https://media.w3.org/2010/05/sintel/trailer.mp4",
 };
 
 // ─── Habits ───────────────────────────────────────────────────────────────────
@@ -1413,15 +1413,18 @@ export const demoApi: Api = {
   // The demo guide never acts, so there is never anything to undo.
   undoChatAction: async () => ({ undone: true }),
   getVoice: async () => ({ premium: false, provider: null, listening: false }),
+  lookUpForm: async () => {
+    throw new Error("Searching the web needs a real account. The library works here.");
+  },
   generateAvatar: async () => {
     throw new Error("Avatars need a real account. Demo mode can't make one.");
   },
-  whyTurn: async ({ turns, name }) => {
+  whyTurn: async ({ turns }) => {
     await wait(500);
     const said = turns.filter((t) => t.role === "you");
     const last = said[said.length - 1]?.text ?? "";
     const script = [
-      `Good to sit down with you${name ? `, ${name}` : ""}. Plans slip for everyone, and when yours does, we'll remind you what this is really for, in your words. So, if this got better, what would actually change for you?`,
+      "I'm here to make sure the underneath doesn't get skipped. Say you weren't sleeping. I'd want to understand what's on your mind when the lights go out. Althea would look at how cool your room is and how you're lying.\n\nSo, if this got better, what would actually change for you?",
       "That kind of answer usually lasts longer than the goal itself. Who's that for, really?",
       "That's not a small thing. When did it start to matter this much?",
     ];
@@ -1438,7 +1441,7 @@ export const demoApi: Api = {
       { name: "Screens down", anchor: "When I get into bed", tiny: "Put my phone on the other side of the room", full: "No screens for the last half hour", timeWindow: "evening" as const, daysPerWeek: 5, because: "Small, and it works on the nights that get away from you." },
       { name: "Morning light", anchor: "After my first coffee", tiny: "Two minutes outside", full: "Ten minutes outside, no phone", timeWindow: "morning" as const, daysPerWeek: 4, because: "Done before the day has a chance to get busy." },
     ];
-    if (!said.length) return { say: "With that in mind, here are three places I'd start. Pick the one that sounds most like you, or tell me your own.", proposal: null, agreed: false, options };
+    if (!said.length) return { say: "Hi, I'm Althea, your other AI guide. I make sure the practical half is covered: how cool your room is, how you're lying, when you had your last coffee. Small things that make the rest easier.\n\nWith what you told Kairo in mind, here are three places I'd start. Pick the one that sounds most like you, or tell me your own.", proposal: null, agreed: false, options };
     const last = said[said.length - 1].text.toLowerCase();
     const base = proposal ?? options.find((o) => last.includes(o.name.toLowerCase())) ?? options[0];
     const { because: _because, ...picked } = base as (typeof options)[number];
@@ -1672,6 +1675,10 @@ export const demoApi: Api = {
       limit,
     );
   },
+  recordActivity: async () => {
+    await wait(50);
+    return null;
+  },
   logWorkout: async (input) => {
     await wait(150);
     workoutToday = true;
@@ -1796,6 +1803,8 @@ export const demoApi: Api = {
     await wait();
     return scoreHistory(days);
   },
+  // Nothing is sold in demo mode.
+  getPlacements: async () => ({ media: [], places: [] }),
   getNearbyGroups: async (
     params: {
       city?: string;
@@ -1890,6 +1899,8 @@ export const demoApi: Api = {
           "On nights you slept 80+, your next-day mood averaged 7.8 — versus 5.9 otherwise.",
         r: 0.62,
         n: 28,
+        with: "mood" as const,
+        split: { high: 7.8, low: 5.9 },
       },
       {
         metricType: "hrv",
@@ -1964,6 +1975,37 @@ export const demoApi: Api = {
   getCommunity: async (id) => {
     await wait();
     return detail(id);
+  },
+  // Starting one in demo mode: it forms, but never reaches the six founders it needs.
+  createCommunity: async (input) => {
+    await wait(500);
+    return {
+      community: {
+        id: "demo-forming",
+        slug: "demo-forming",
+        name: input.name,
+        description: input.description ?? null,
+        status: "forming",
+        memberCount: 1,
+        foundersNeeded: 5,
+        createdAt: iso(0),
+        activatedAt: null,
+      },
+      membership: { role: "steward", joinedAt: iso(0) },
+      joinRequest: null,
+    };
+  },
+  createInvite: async () => {
+    await wait();
+    return { token: "demo-invite", expiresAt: iso(14) };
+  },
+  previewInvite: async () => {
+    await wait();
+    return { community: detail(COMMUNITIES.run.id).community, invitedBy: "A friend" };
+  },
+  acceptInvite: async () => {
+    await wait();
+    return { ...detail(COMMUNITIES.run.id), activated: false };
   },
   getCommunityHistory: async (id) => {
     await wait(400);
@@ -2142,7 +2184,21 @@ export const demoApi: Api = {
     }
     return { liked };
   },
-  reportResponse: async () => {
+  reportResponse: async (_id, input) => {
+    await wait();
+    return { recorded: true, blocked: Boolean(input.block) };
+  },
+  reportComment: async (_id, input) => {
+    await wait();
+    return { recorded: true, blocked: Boolean(input.block) };
+  },
+  blockAuthor: async () => {
+    await wait();
+    return { blocked: true };
+  },
+  listBlocks: async () => [],
+  unblock: async () => ({ blocked: false }),
+  reportGuideReply: async () => {
     await wait();
     return { recorded: true };
   },

@@ -235,6 +235,29 @@ export function ScrollStage({
   );
 }
 
+/** Words that start grey and fill with the aurora as they arrive. */
+function AuroraWords({ light, children }: { readonly light: boolean; readonly children: string }) {
+  const grey = light ? "rgba(12,21,18,0.4)" : "rgba(255,255,255,0.4)";
+  const [green, teal, violet] = light ? ["#00875A", "#087F7B", "#7B2FBE"] : ["#00C47A", "#0ABAB5", "#B57BFF"];
+  return (
+    <motion.span
+      style={{
+        backgroundImage: `linear-gradient(100deg, ${grey} 0%, ${grey} 34%, ${green} 60%, ${teal} 78%, ${violet} 100%)`,
+        backgroundSize: "300% 100%",
+        WebkitBackgroundClip: "text",
+        backgroundClip: "text",
+        color: "transparent",
+      }}
+      initial={{ backgroundPosition: "0% 0%" }}
+      whileInView={{ backgroundPosition: "100% 0%" }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 1.6, delay: 0.35, ease: EASE }}
+    >
+      {children}
+    </motion.span>
+  );
+}
+
 /** Eyebrow plus large heading; the only section header on the site. */
 export function Heading({
   label,
@@ -265,7 +288,7 @@ export function Heading({
         {muted ? (
           <>
             {" "}
-            <span style={{ color: ink.faint }}>{muted}</span>
+            <AuroraWords light={TONES[tone].light}>{muted}</AuroraWords>
           </>
         ) : null}
       </h2>

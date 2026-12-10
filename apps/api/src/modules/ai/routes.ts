@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { audioSeconds, recordServiceUsage } from "../../lib/service-usage.js";
 import { z } from "zod";
 import { prisma } from "@kinextion/database";
 import { sendMessageSchema } from "@kinextion/shared";
@@ -13,6 +14,7 @@ import {
   CHAT_ACTIONS_PROMPT,
   CHAT_TOOLS,
   runChatTool,
+  LISTEN_NOTE,
   undoChatAction,
   undoSpecSchema,
   type ChatAction,
@@ -226,6 +228,16 @@ export async function chatRoutes(app: FastifyInstance) {
     return { success: true, data: conversations };
   });
 
+  /** Whether this conversation has had its one "want a playlist?" for the day. */
+  async function offeredListenToday(conversationId: string): Promise<boolean> {
+    const since = new Date(Date.now() - 20 * 3_600_000);
+    return (
+      (await prisma.message
+        .count({ where: { conversationId, role: "assistant", createdAt: { gte: since }, content: { contains: LISTEN_NOTE } } })
+        .catch(() => 0)) > 0
+    );
+  }
+
   /**
    * The chat as newline-delimited JSON events:
    *   {"t":"text","v":"…"}       part of the reply
@@ -262,6 +274,7 @@ export async function chatRoutes(app: FastifyInstance) {
       timeZone: request.timeZone,
       log: request.log,
       created: 0,
+      listenOffered: await offeredListenToday(conversationId),
     };
     const actions: ChatAction[] = [];
     let streamed = "";
@@ -347,7 +360,9 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.status(400).send({ success: false, error: "Didn't catch anything." });
     }
     try {
-      const text = await provider.transcribe(audio, request.headers["content-type"] ?? "audio/mp4");
+      const contentType = request.headers["content-type"] ?? "audio/mp4";
+      const text = await provider.transcribe(audio, contentType);
+      recordServiceUsage({ service: provider.id, task: "listen", model: provider.model(), units: audioSeconds(audio.length, contentType), unit: "seconds" });
       return { success: true, data: { text } };
     } catch (err) {
       request.log.warn({ err, provider: provider.id }, "transcription failed");
@@ -369,11 +384,44 @@ export async function chatRoutes(app: FastifyInstance) {
     if (!text) return reply.status(400).send({ success: false, error: "Nothing to say." });
     try {
       const { audio, contentType } = await provider.synthesize(text, parsed.data.persona);
+      recordServiceUsage({ service: provider.id, task: "speak", model: provider.model(), units: text.length, unit: "chars" });
       return reply.header("Content-Type", contentType).header("Cache-Control", "no-store").send(audio);
     } catch (err) {
       request.log.warn({ err, provider: provider.id }, "speech failed");
       return reply.status(502).send({ success: false, error: "The voice didn't come through." });
     }
+  });
+
+  /**
+   * Report something a guide said: harmful, wrong or inappropriate. The
+   * reply's text is kept with the report (chats are compacted, and the team
+   * has to read what was said to act on it) and the team reviews it in
+   * GET /api/admin/reports. Apple 1.2 and 4.7: AI output needs a way to
+   * flag it, the same as anything a person posts.
+   */
+  app.post("/me/report", { config: { rateLimit: { max: 10, timeWindow: "10 minutes" } } }, async (request, reply) => {
+    const parsed = z
+      .object({
+        persona: z.enum(["altheo", "kairo"]),
+        reply: z.string().trim().min(1).max(4000),
+        reason: z.enum(["harmful", "wrong", "inappropriate", "other"]),
+        note: z.string().trim().max(500).optional(),
+        messageId: z.string().max(64).optional(),
+      })
+      .safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ success: false, error: "Couldn't send that report." });
+    const { persona, reply: text, reason, note, messageId } = parsed.data;
+    await prisma.contentReport.create({
+      data: {
+        reporterId: request.userId,
+        messageId: messageId ?? null,
+        excerpt: `[${persona}] ${text}`.slice(0, 4000),
+        reason,
+        note: note ?? null,
+      },
+    });
+    request.log.warn({ reason, persona }, "guide reply reported");
+    return reply.status(201).send({ success: true, data: { recorded: true } });
   });
 
   /** Undo an action from its card in the chat. */

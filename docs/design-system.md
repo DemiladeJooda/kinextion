@@ -40,7 +40,9 @@ It's quiet until it has something to say, and when it does, it's specific.
 | `red` | errors only, never a mood or a missed day |
 
 Rules:
-- No gradients, glows or aurora washes. They were removed from all 37 screens.
+- No gradients, glows or aurora washes behind things you read or operate. The exception
+  is pictures: the Connect map's pins, place cards and video covers use `brand`, the
+  website's five colours at full strength, so the app and site feel like one place.
 - Accent colours never fill a button. The primary action is always ivory, so "the
   thing to press" always looks the same.
 - If a colour appears, someone should be able to say what it means.
@@ -116,6 +118,11 @@ Decide after real usage data.
 - **Motion settles.** Critically damped springs (`motion.spring`). No overshoot, no
   staggered entrances on every render. Animate a change of state, not the arrival of a
   screen.
+- **Data pictures are drawn, never generated.** "What we're noticing"
+  (`components/noticing`) shows one picture at a time, from the person's own readings,
+  on their phone. Every shape reads back as a number, a day without a reading is left
+  empty, and the words carry the whole meaning. They play when they come into view, rest
+  when they leave, and are simply finished when Reduce Motion is on.
 - **Optimistic where it's safe.** Ticks, switches and check-ins update at once and roll
   back with a plain message if the save fails.
 - **One question at a time.** A screen asks for at most one answer: a missed habit, a
@@ -131,7 +138,7 @@ decides it.
 
 | Surface | They should feel | So |
 |---|---|---|
-| **Onboarding** | Understood, not processed | One question per screen, serif questions, lots of space, voice first. Chapters instead of a progress bar. End by saying back, tidied, what it learned. No feature tour. |
+| **Onboarding** | Understood, not processed | One question per screen, serif questions, lots of space, voice first. Chapter name with a thin segmented bar under it (one segment per chapter, moving on every screen); no "2 of 4" counts. End by saying back, tidied, what it learned. No feature tour. |
 | **Today, morning** | Settled. "I know what's next and it's doable." | One sentence for the day, one focal habit, the easiest win first. |
 | **Today, evening** | Closure | "That's everything for today." A quiet line fills. Nothing new is asked after the last tick. |
 | **Creating a habit** | "This is small enough that I'll actually do it." | A conversation or a short negotiation, not a form. The tiny version is the hero. |
@@ -163,6 +170,6 @@ copy and the guides' replies sound like one product.
 | "NEXT UP" | "Next" |
 | "Save your streak today" | "Keeps your run going · even 'one push-up' counts" |
 | "Turn on reminders →" | "Turn on reminders" |
-| "What's good! I'm Althea…" | "I'm Althea. I help with the physical side…" |
+| "What's good! I'm Althea…" | "I'm Althea. I make sure the practical half is covered: how cool your room is, how you're moving…" |
 | "Look how far you've come." | "You said Sundays used to be the worst. You haven't mentioned one in a month." |
 | "Rough 😞" in red | "Rough" on a neutral rising scale |

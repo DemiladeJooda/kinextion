@@ -15,25 +15,32 @@
  *
  * Composition (docs/design-system.md, Onboarding: "understood, not
  * processed"): one question per screen, set in the serif, on the page. A
- * chapter name instead of a progress bar, and Back is always there.
+ * chapter name with a thin bar under it that moves on every screen, and Back
+ * is always there.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import {
   FOCUS_AREAS,
-  HELP_STYLES,
+  GOAL_MAX,
+  INVOLVEMENT_LEVELS,
+  NO_COMPARISON,
   OBSTACLE_OPTIONS,
   ROUTINE_OPTIONS,
+  SPECIFICS_MAX,
   habitFromProposal,
+  sessionContext,
   type FocusArea,
   type HabitProposal,
   type HelpStyleId,
+  type InvolvementId,
+  type NegotiateTurnResult,
 } from "@kinextion/shared";
 
 import { BrandMark, Button, Divider, Notice, Txt } from "../../components/ui";
@@ -44,8 +51,9 @@ import { GuideName } from "../../components/onboarding/voice-stage";
 import { markOnboardingFinished } from "../../components/GetToKnowCard";
 import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../lib/auth";
+import { clearDraft, loadDraft, saveDraft } from "../../lib/onboarding-draft";
 import { useAppState } from "../../lib/store";
-import { categoryColor, color, font, guideColor, radius, space, tint, type } from "../../theme";
+import { categoryColor, color, font, guideColor, motion, radius, space, tint, type } from "../../theme";
 
 type Screen = "hello" | "name" | "area" | "first" | "specific" | "routine" | "obstacles" | "style" | "invite" | "why" | "becoming" | "journey" | "negotiate";
 
@@ -61,25 +69,71 @@ const CHAPTERS: readonly { title: string; screens: readonly Screen[] }[] = [
 /** The key for "what they wrote themselves", alongside the area ids. */
 const OWN = "own";
 
+/** Everything answered so far, kept on the phone until setup finishes. */
+interface Answers {
+  screen: Screen;
+  name: string;
+  areaIds: string[];
+  own: string;
+  chosenFirst: string | null;
+  specifics: string[];
+  specificOther: string;
+  routine?: string;
+  obstacles: string[];
+  obstacleOther: string;
+  /** Kept for drafts saved before the involvement question replaced it. */
+  helpStyle?: HelpStyleId;
+  involvement?: InvolvementId;
+  helpOwn: string;
+  why: WhyOutcome;
+  identity: string;
+  agreedAt: string | null;
+}
+
+/** Picks setup back up where it stopped, if it stopped. */
 export default function OnboardingScreen() {
+  const { userId } = useAuth();
+  const [draft, setDraft] = useState<Answers | null | undefined>();
+
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    void loadDraft<Answers>(userId).then((d) => live && setDraft(d));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+
+  if (!userId || draft === undefined) return <View style={{ flex: 1, backgroundColor: color.bg }} />;
+  return <Setup key={userId} userId={userId} draft={draft} />;
+}
+
+function Setup({ userId, draft }: { userId: string; draft: Answers | null }) {
   const router = useRouter();
   const api = useApi();
   const { signOut } = useAuth();
   const { addHabits } = useAppState();
 
-  const [index, setIndex] = useState(0);
-  const [name, setName] = useState("");
-  const [areaIds, setAreaIds] = useState<string[]>([]);
-  const [own, setOwn] = useState("");
-  const [chosenFirst, setChosenFirst] = useState<string | null>(null);
-  const [specifics, setSpecifics] = useState<string[]>([]);
-  const [specificOther, setSpecificOther] = useState("");
-  const [routine, setRoutine] = useState<string | undefined>();
-  const [obstacles, setObstacles] = useState<string[]>([]);
-  const [obstacleOther, setObstacleOther] = useState("");
-  const [helpStyle, setHelpStyle] = useState<HelpStyleId | undefined>();
-  const [why, setWhy] = useState<WhyOutcome>({ ladder: [] });
-  const [identity, setIdentity] = useState("");
+  const [index, setIndex] = useState(() => {
+    if (!draft) return 0;
+    const goalCount = draft.areaIds.length + (draft.own.trim() ? 1 : 0);
+    return Math.max(0, (goalCount > 1 ? FLOW : FLOW.filter((s) => s !== "first")).indexOf(draft.screen));
+  });
+  const [name, setName] = useState(draft?.name ?? "");
+  const [areaIds, setAreaIds] = useState<string[]>(draft?.areaIds ?? []);
+  const [own, setOwn] = useState(draft?.own ?? "");
+  const [chosenFirst, setChosenFirst] = useState<string | null>(draft?.chosenFirst ?? null);
+  const [specifics, setSpecifics] = useState<string[]>(draft?.specifics ?? []);
+  const [specificOther, setSpecificOther] = useState(draft?.specificOther ?? "");
+  const [routine, setRoutine] = useState<string | undefined>(draft?.routine);
+  const [obstacles, setObstacles] = useState<string[]>(draft?.obstacles ?? []);
+  const [obstacleOther, setObstacleOther] = useState(draft?.obstacleOther ?? "");
+  const helpStyle = draft?.helpStyle;
+  const [involvement, setInvolvement] = useState<InvolvementId | undefined>(draft?.involvement);
+  const [helpOwn, setHelpOwn] = useState(draft?.helpOwn ?? "");
+  const [why, setWhy] = useState<WhyOutcome>(draft?.why ?? { ladder: [] });
+  const [identity, setIdentity] = useState(draft?.identity ?? "");
+  const [agreedAt, setAgreedAt] = useState<string | null>(draft?.agreedAt ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,10 +150,22 @@ export default function OnboardingScreen() {
   const firstName = name.trim();
 
   // A different first goal asks a different follow-up, so its answers start fresh.
+  const askedAbout = useRef(firstKey);
   useEffect(() => {
+    if (askedAbout.current === firstKey) return;
+    askedAbout.current = firstKey;
     setSpecifics([]);
     setSpecificOther("");
   }, [firstKey]);
+
+  // Saved as each screen is finished; "hello" has nothing in it yet.
+  const finished = useRef(false);
+  useEffect(() => {
+    if (screen === "hello" || finished.current) return;
+    void saveDraft<Answers>(userId, { screen, name, areaIds, own, chosenFirst, specifics, specificOther, routine, obstacles, obstacleOther, helpStyle, involvement, helpOwn, why, identity, agreedAt });
+    // The answers on a screen are settled by the time it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, userId]);
 
   const allSpecifics = [...specifics, ...(specificOther.trim() ? [specificOther.trim()] : [])];
   const allObstacles = [...obstacles, ...(obstacleOther.trim() ? [obstacleOther.trim()] : [])];
@@ -113,7 +179,7 @@ export default function OnboardingScreen() {
   const back = () => {
     void Haptics.selectionAsync();
     if (index > 0) return setIndex((i) => i - 1);
-    Alert.alert("Leave setup?", "You'll be signed out. Your account stays, and setup starts again next time you sign in.", [
+    Alert.alert("Leave setup?", "You'll be signed out. Your account stays, and setup is waiting next time you sign in.", [
       { text: "Stay", style: "cancel" },
       { text: "Sign out", style: "destructive", onPress: () => void signOut() },
     ]);
@@ -127,22 +193,30 @@ export default function OnboardingScreen() {
     setError(null);
     setSubmitting(true);
     const becoming = identity.trim();
+    const level = INVOLVEMENT_LEVELS.find((l) => l.id === involvement);
     try {
       await api.completeOnboarding({
         displayName: firstName,
-        primaryGoals: goals.map((g) => g.slice(0, 60)).slice(0, 5),
+        primaryGoals: goals.map((g) => g.slice(0, GOAL_MAX)).slice(0, 5),
         identityGoal: becoming.length >= 3 ? `someone who ${becoming}` : undefined,
-        preferences: helpStyle ? { coachingIntensity: HELP_STYLES.find((s) => s.id === helpStyle)?.intensity } : undefined,
+        preferences: {
+          ...(level ? { involvement: level.id, coachingIntensity: level.intensity, supportTools: level.supportTools, calendarDetail: level.calendarDetail } : {}),
+          ...(agreedAt ? { aiConsentAt: agreedAt } : {}),
+        },
         understanding: {
-          area: areaLabel.slice(0, 60),
-          specifics: allSpecifics.slice(0, 6),
+          area: areaLabel.slice(0, GOAL_MAX),
+          specifics: allSpecifics.slice(0, SPECIFICS_MAX),
           routine,
           obstacles: allObstacles.slice(0, 8),
           helpStyle,
+          helpStyleOwn: helpOwn.trim() || undefined,
+          involvement,
           whyLadder: outcome.ladder.slice(0, 8),
           coreWhy: outcome.coreWhy,
         },
       });
+      finished.current = true;
+      await clearDraft();
       // The profile is saved first, so a failure here never loses onboarding.
       if (proposal) await addHabits([habitFromProposal(proposal, why.coreWhy, area?.category ?? "physical")]).catch(() => {});
       await markOnboardingFinished();
@@ -157,9 +231,20 @@ export default function OnboardingScreen() {
 
   const context = { name: firstName, area: areaLabel, specifics: allSpecifics, routine, obstacles: allObstacles };
 
+  // Althea starts thinking while they read the journey, so she's ready when
+  // they reach her. If it fails, her own screen asks again.
+  const [opening, setOpening] = useState<Promise<NegotiateTurnResult | null> | undefined>();
+  useEffect(() => {
+    if (screen !== "journey") return;
+    const own = helpOwn.trim();
+    setOpening(api.negotiateTurn({ ...sessionContext({ ...context, turns: [] }), helpStyle, ...(own ? { helpStyleOwn: own } : {}), ...(involvement ? { involvement } : {}), coreWhy: why.coreWhy, said: why.said }).catch(() => null));
+    // Once each time they arrive; every answer it needs is already in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
-      <Header screen={screen} first={index === 0} onBack={back} />
+      <Header flow={flow} index={index} onBack={back} />
 
       {screen === "why" ? (
         <WhySession
@@ -178,7 +263,7 @@ export default function OnboardingScreen() {
               <Notice>{error}</Notice>
             </View>
           ) : null}
-          <HabitNegotiation {...context} helpStyle={helpStyle} coreWhy={why.coreWhy} submitting={submitting} onCommit={(p) => void finish(p)} onSkip={() => void finish(null)} />
+          <HabitNegotiation {...context} helpStyle={helpStyle} helpStyleOwn={helpOwn.trim() || undefined} involvement={involvement} coreWhy={why.coreWhy} said={why.said} identity={identity.trim().length >= 3 ? `someone who ${identity.trim()}` : undefined} category={area?.category} opening={opening} submitting={submitting} onCommit={(p) => void finish(p)} onSkip={() => void finish(null)} />
         </>
       ) : (
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
@@ -204,7 +289,7 @@ export default function OnboardingScreen() {
                   <Next onPress={go} disabled={!firstName} />
                 </Question>
               ) : screen === "area" ? (
-                <Question title={`Good to meet you, ${firstName}. What would you like to improve?`} why="Say it your way, pick from these, or both. As many as you like.">
+                <Question title={`Lovely to meet you, ${firstName}. What would you like to work on?`} why="Say it your way, pick from these, or both. As many as you like.">
                   <Answer value={own} onChange={setOwn} placeholder="In your own words" multiline />
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.xl }}>
                     {FOCUS_AREAS.map((a, i) => (
@@ -244,7 +329,7 @@ export default function OnboardingScreen() {
                   <Next onPress={go} disabled={!routine} />
                 </Question>
               ) : screen === "obstacles" ? (
-                <Question title="What tends to get in the way?" why="Your plan gets built around this. Pick as many as are true.">
+                <Question title="What are some current blockers in your day-to-day?" why="Your plan gets built around these. Pick as many as are true.">
                   <Options>
                     {OBSTACLE_OPTIONS.map((o, i) => (
                       <Option key={o} index={i} multi label={o} selected={obstacles.includes(o)} onPress={() => toggle(o, setObstacles)} />
@@ -254,20 +339,30 @@ export default function OnboardingScreen() {
                   <Next onPress={go} disabled={allObstacles.length === 0} />
                 </Question>
               ) : screen === "style" ? (
-                <Question title="How can we help you best?" why="This sets how your guides talk with you. You can change it any time.">
+                <Question title="How can we help you best?" why="The more your guides can see, the more they can do for you. Pick how far you'd like them to go. You can change it any time.">
                   <Options>
-                    {HELP_STYLES.map((s, i) => (
-                      <Option key={s.id} index={i} label={s.label} note={s.note} selected={helpStyle === s.id} last={i === HELP_STYLES.length - 1} onPress={() => setHelpStyle(s.id)} />
+                    {INVOLVEMENT_LEVELS.map((l, i) => (
+                      <Option key={l.id} index={i} label={l.label} note={l.note} selected={involvement === l.id} last={i === INVOLVEMENT_LEVELS.length - 1} onPress={() => setInvolvement(l.id)} />
                     ))}
                   </Options>
-                  <Next onPress={go} disabled={!helpStyle} />
+                  <Txt variant="small" c={color.textFaint} style={{ marginTop: space.lg }}>
+                    We ask for each permission only when it&apos;s needed, and you can say no. iPhone never lets any app see your browsing or what you do inside other apps, so we never will. Screen Time limits you choose are as far as it goes.
+                  </Txt>
+                  <Answer value={helpOwn} onChange={setHelpOwn} placeholder="Anything else? Like “push me, but not before 9am”" multiline maxLength={160} />
+                  <Next onPress={go} disabled={!involvement} />
                 </Question>
               ) : screen === "invite" ? (
-                <Invite name={firstName} onNext={go} />
+                <Invite
+                  name={firstName}
+                  onNext={() => {
+                    setAgreedAt(new Date().toISOString());
+                    go();
+                  }}
+                />
               ) : screen === "becoming" ? (
                 <Becoming area={area} coreWhy={why.coreWhy} identity={identity} onChange={setIdentity} onNext={go} />
               ) : (
-                <Question title="This won't be a straight line." why="Everyone's way there looks different. Up and down is how it normally goes.">
+                <Question title="This won't be a straight line." why={`Up and down is how it normally goes. ${NO_COMPARISON}`}>
                   <JourneyPath />
                   <Next onPress={go} label="Find my first habit" />
                 </Question>
@@ -280,9 +375,20 @@ export default function OnboardingScreen() {
   );
 }
 
-/** Back, and which chapter you're in. Words rather than a bar. */
-function Header({ screen, first, onBack }: { screen: Screen; first: boolean; onBack: () => void }) {
+/**
+ * Back, the chapter's name, and a quiet bar underneath: one segment per
+ * chapter, filling a little on every screen, so it moves whenever you do.
+ */
+function Header({ flow, index, onBack }: { flow: readonly Screen[]; index: number; onBack: () => void }) {
+  const screen = flow[Math.min(index, flow.length - 1)];
   const chapter = CHAPTERS.findIndex((c) => c.screens.includes(screen));
+  const fills = CHAPTERS.map((c, ci) => {
+    if (ci < chapter) return 1;
+    if (ci > chapter) return 0;
+    const mine = flow.filter((s) => c.screens.includes(s));
+    return (mine.indexOf(screen) + 1) / mine.length;
+  });
+  const first = index === 0;
 
   return (
     <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 44 }}>
@@ -300,17 +406,38 @@ function Header({ screen, first, onBack }: { screen: Screen; first: boolean; onB
           </Txt>
         )}
       </Pressable>
-      <View style={{ flex: 1, alignItems: "center" }} accessible accessibilityLabel={`Chapter ${chapter + 1} of ${CHAPTERS.length}: ${CHAPTERS[chapter].title}`}>
+      <View
+        style={{ flex: 1, alignItems: "center", gap: space.sm }}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${CHAPTERS[chapter].title}, part ${chapter + 1} of ${CHAPTERS.length}`}
+      >
         <Animated.View key={chapter} entering={FadeIn.duration(400)}>
           <Txt variant="label" c={color.text}>
             {CHAPTERS[chapter].title}
           </Txt>
         </Animated.View>
-        <Txt variant="small" c={color.textFaint}>
-          {chapter + 1} of {CHAPTERS.length}
-        </Txt>
+        <View style={{ flexDirection: "row", gap: space.xs, width: "100%", maxWidth: 180 }}>
+          {fills.map((f, i) => (
+            <Segment key={CHAPTERS[i].title} fill={f} />
+          ))}
+        </View>
       </View>
       <View style={{ width: 72 }} />
+    </View>
+  );
+}
+
+/** One chapter's share of the bar. The fill eases to its new length. */
+function Segment({ fill }: { fill: number }) {
+  const progress = useSharedValue(fill);
+  useEffect(() => {
+    progress.value = withTiming(fill, { duration: motion.slow, easing: Easing.out(Easing.cubic) });
+  }, [fill, progress]);
+  const style = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  return (
+    <View style={{ flex: 1, height: 3, borderRadius: radius.pill, backgroundColor: color.border, overflow: "hidden" }}>
+      <Animated.View style={[{ height: "100%", borderRadius: radius.pill, backgroundColor: tint(color.ink, 0.75) }, style]} />
     </View>
   );
 }
@@ -387,12 +514,12 @@ function Invite({ name, onNext }: { name: string; onNext: () => void }) {
   const uses = [
     "Plans slip for everyone. When yours does, we'll remind you why you started, in your own words.",
     "Your first habit gets shaped around it, so it fits the reason, not just the goal.",
-    "It stays between you and your guides.",
+    "Nobody in your community ever sees it.",
   ];
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, justifyContent: "center" }}>
-        <GuideName name="Kairo" accent={guideColor.kairo} />
+        <GuideName name="Kairo, one of your two guides" accent={guideColor.kairo} />
         <Txt variant="display" style={{ marginTop: space.lg }}>
           {name ? `${name}, before` : "Before"} we plan anything, I'd love to know what's underneath this.
         </Txt>
@@ -410,8 +537,13 @@ function Invite({ name, onNext }: { name: string; onNext: () => void }) {
           About three minutes. Easier out loud, if you can talk where you are. Typing works too.
         </Txt>
       </View>
-      <View style={{ paddingTop: space.xxl }}>
-        <Button label="I'm ready" onPress={onNext} />
+      <View style={{ paddingTop: space.xxl, gap: space.lg }}>
+        {/* Asked plainly, before anything is sent: Apple 5.1.2 wants who gets what, and a yes. */}
+        <Txt variant="small" c={color.textMuted}>
+          Kairo and Althea are AI. What you tell them, your habits and check-ins, and any health or calendar data you connect go to Anthropic to write their
+          replies. If a natural voice is on, replies go to OpenAI or ElevenLabs to be read aloud. None of it is for ads.
+        </Txt>
+        <Button label="I agree, let's talk" onPress={onNext} />
       </View>
     </View>
   );
@@ -599,6 +731,7 @@ function Answer({
   autoCapitalize = "sentences",
   multiline,
   large,
+  maxLength = 120,
   onSubmit,
 }: {
   value: string;
@@ -609,6 +742,7 @@ function Answer({
   multiline?: boolean;
   /** The serif, for a single answer that is the whole screen (a name). */
   large?: boolean;
+  maxLength?: number;
   onSubmit?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
@@ -624,7 +758,7 @@ function Answer({
       autoCorrect={!large}
       spellCheck={!large}
       multiline={multiline}
-      maxLength={120}
+      maxLength={maxLength}
       returnKeyType={multiline ? "default" : "done"}
       onSubmitEditing={onSubmit}
       onFocus={() => setFocused(true)}

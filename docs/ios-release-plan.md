@@ -24,7 +24,7 @@ So the plan starts now and the Mac speeds up step 3 onwards.
 | `extra.eas.projectId` is `REPLACE_WITH_EAS_PROJECT_ID` | EAS can't build | `eas init` |
 | `ios.supportsTablet: true` | Apple then requires iPad screenshots and reviews the iPad layout, and the app isn't designed for iPad | Set to `false` for v1 |
 | `expo-splash-screen` was listed twice in plugins | Config noise | Fixed today |
-| Native features that can't run in Expo Go: Apple Health (`lib/health.ts` waits for a native module), the widget (`lib/widget.ts`, and `docs/widgets.md` doesn't exist yet), live pose (`@pose-tracker/react-native-pose-estimation`), on-device speech recognition | They only work in a development build | Step 2 below |
+| Native features that can't run in Expo Go: Apple Health (`lib/health.ts` waits for a native module), the widget (`lib/widget.ts`, and `docs/widgets.md` doesn't exist yet), on-device speech recognition | They only work in a development build | Step 2 below |
 | No in-app consent for sending personal data to a third-party AI | App Review Guideline 5.1.2(i) (updated November 2025) requires clear disclosure, and explicit permission, before personal data goes to third-party AI. Guides now *say* Anthropic writes replies, but there's no consent step | Add a one-screen consent in onboarding before the first guide conversation. Store it, and make it revocable in Privacy |
 | Community has video responses and comments, and reporting exists (`ContentReport`), but there's no way to block another member | Guideline 1.2 requires filtering, reporting **and blocking** for user-generated content | Add "Block" next to "Report" |
 | Sign-in is email-code only | Good: Sign in with Apple isn't required. Adding Google sign-in later would make it required (Guideline 4.8) | Keep in mind |
@@ -69,8 +69,8 @@ The Mac mini is here, so the quickest route is a local build: `expo-dev-client` 
    advertising, and it's sent to the AI only with the consent above (Guideline 5.1.3).
 2. **Widget**: a WidgetKit target reading the snapshot `lib/widget.ts` publishes, through
    an App Group. Write `docs/widgets.md` as you go.
-3. **Live pose and speech recognition**: confirm both work in the dev build. If pose
-   doesn't, ship without it (it's labelled Beta) rather than hold the release.
+3. **Live pose and speech recognition**: confirm both work on a real iPhone. The
+   Simulator has no camera, so pose has only been checked on pictures there.
 4. **Push**: `eas credentials` sets up an APNs key. Local reminders already work.
 
 ### 4. Production readiness

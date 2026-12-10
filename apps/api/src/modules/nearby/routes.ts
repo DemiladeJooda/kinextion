@@ -12,14 +12,20 @@ function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number): num
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+/** The towns each metro covers, so asking for "Dallas" finds Plano too. */
+const METROS: Record<string, readonly string[]> = {
+  Dallas: ["Dallas", "Addison", "Richardson", "Plano", "Frisco", "Allen", "McKinney", "Carrollton", "Garland", "Irving"],
+};
+
 /**
  * Real-world fitness groups near the user — run clubs, studios, classes.
  *
  * Deliberately separate from /api/community: that's Kinextion's own weekly
  * rooms. This is a directory of external organisations, hand-verified rather
- * than generated — see jobs/seed-nearby-groups.ts for sourcing. Only Dallas is
- * seeded today; `city` exists so a second city is a seed addition, not a
- * schema change.
+ * than generated — see jobs/seed-nearby-groups.ts for sourcing. Only the Dallas
+ * area is seeded today (downtown out to Plano, Frisco and McKinney). A metro
+ * name like "Dallas" (the default) covers its suburbs too; any other `city`
+ * matches exactly.
  */
 export async function nearbyRoutes(app: FastifyInstance) {
   app.addHook("preHandler", app.requireAuth);
@@ -28,12 +34,13 @@ export async function nearbyRoutes(app: FastifyInstance) {
     Querystring: { city?: string; category?: string; lat?: string; lng?: string };
   }>("/groups", async (request) => {
     const city = request.query.city?.trim() || "Dallas";
+    const towns = METROS[city] ?? [city];
     const category = request.query.category?.trim();
     const userLat = request.query.lat ? parseFloat(request.query.lat) : null;
     const userLng = request.query.lng ? parseFloat(request.query.lng) : null;
 
     const groups = await prisma.nearbyGroup.findMany({
-      where: { city, ...(category ? { category } : {}) },
+      where: { city: { in: [...towns] }, ...(category ? { category } : {}) },
       orderBy: { name: "asc" },
     });
 

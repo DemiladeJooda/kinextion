@@ -1,149 +1,161 @@
 /**
- * Real-world fitness groups near the user, browsed Netflix-style — one
- * horizontally-scrolling row per category rather than one long list.
+ * Your city on a map: run clubs, yoga, studios, courts and places to be
+ * outside, with a row of cards underneath that moves with it.
  *
- * No photos: every entry here is a real, hand-verified organisation (see
- * apps/api/src/jobs/seed-nearby-groups.ts), and a licensed photo of the
- * actual place is the bar for showing one — a stock or generated image would
- * misrepresent it. Cards use an icon and the category colour instead.
+ * Tap a pin and its card comes into view; swipe the cards and the map follows.
+ * No photos: every entry is a real place, and a stock or generated picture
+ * would misrepresent it.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { useMemo, useRef, useState } from "react";
+import { FlatList, Linking, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
+import type MapView from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
-import * as Location from "expo-location";
+import { LinearGradient } from "expo-linear-gradient";
+import * as Haptics from "expo-haptics";
 
-import { useApi } from "../hooks/useApi";
-import type { RemoteNearbyGroup } from "../services";
-import { Card, Label, PressCard, SectionTitle, Txt } from "./ui";
+import { usePlaces } from "../hooks/usePlaces";
+import { usePlacements } from "../hooks/usePlacements";
+import { PLACE_KINDS, distanceWords, nearestFirst, regionNear, type Place, type PlaceKind } from "../lib/places";
+import { PlaceMap } from "./PlaceMap";
+import { Chip, Txt } from "./ui";
 import { color, radius, space, tint } from "../theme";
 
-const CATEGORY_META: Record<string, { label: string; icon: keyof typeof Ionicons.glyphMap; accent: string }> = {
-  running: { label: "Run clubs", icon: "walk-outline", accent: color.green },
-  hiit: { label: "HIIT studios", icon: "flash-outline", accent: color.amber },
-  yoga: { label: "Yoga & recovery", icon: "leaf-outline", accent: color.purple },
-  cycling: { label: "Cycling", icon: "bicycle-outline", accent: color.teal },
-  strength: { label: "Strength", icon: "barbell-outline", accent: color.blue },
-  other: { label: "More nearby", icon: "location-outline", accent: color.textMuted },
-};
+const GAP = space.md;
 
-export function NearbyDiscover() {
-  const api = useApi();
+/** Sits inside Connect's padding and reaches out to the screen edges. */
+export function NearbyDiscover({ gutter = space.xl }: { gutter?: number }) {
   const router = useRouter();
-  const [groups, setGroups] = useState<RemoteNearbyGroup[] | null>(null);
+  const { width } = useWindowDimensions();
+  const { places, me } = usePlaces();
+  const placements = usePlacements();
+  const [kind, setKind] = useState<PlaceKind | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const map = useRef<MapView>(null);
+  const cards = useRef<FlatList<Place>>(null);
 
-  const load = useCallback(async () => {
-    let coords: { lat: number; lng: number } | undefined;
-    try {
-      const { status } = await Location.getForegroundPermissionsAsync();
-      if (status === Location.PermissionStatus.GRANTED) {
-        const pos = await Location.getLastKnownPositionAsync();
-        if (pos) coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      }
-    } catch {
-      // Distance is a nice-to-have — the list still works without it.
-    }
-    try {
-      const data = await api.getNearbyGroups(coords);
-      setGroups(data);
-    } catch {
-      setGroups([]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const kinds = useMemo(() => (Object.keys(PLACE_KINDS) as PlaceKind[]).filter((k) => places?.some((p) => p.kind === k)), [places]);
+  // Paid places go first, marked so the card can say so.
+  const shown = useMemo(() => {
+    const paid = new Map(placements.places.map((f) => [f.groupId, { line: f.line, sponsor: f.sponsor }]));
+    const marked = (places ?? []).map((p) => (p.groupId && paid.has(p.groupId) ? { ...p, featured: paid.get(p.groupId) } : p));
+    return nearestFirst(marked.filter((p) => !kind || p.kind === kind), me);
+  }, [places, placements, kind, me]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  if (!places) return <View style={{ height: 320, marginHorizontal: -gutter, backgroundColor: color.surface }} />;
 
-  if (groups === null) return null; // Silent while loading — no skeleton flash for a below-the-fold section.
-  if (groups.length === 0) return null;
+  const cardWidth = Math.min(300, width * 0.74);
+  const step = cardWidth + GAP;
 
-  const byCategory = groups.reduce<Record<string, RemoteNearbyGroup[]>>((acc, g) => {
-    (acc[g.category] ??= []).push(g);
-    return acc;
-  }, {});
+  const goTo = (place: Place) =>
+    map.current?.animateToRegion({ latitude: place.lat, longitude: place.lng, latitudeDelta: 0.045, longitudeDelta: 0.045 }, 500);
+
+  const pick = (place: Place) => {
+    void Haptics.selectionAsync();
+    setSelectedId(place.id);
+    goTo(place);
+    const index = shown.findIndex((p) => p.id === place.id);
+    if (index >= 0) cards.current?.scrollToOffset({ offset: index * step, animated: true });
+  };
+
+  const filter = (next: PlaceKind | null) => {
+    setKind(next);
+    setSelectedId(null);
+    cards.current?.scrollToOffset({ offset: 0, animated: false });
+    const region = regionNear(places.filter((p) => !next || p.kind === next), me);
+    map.current?.animateToRegion(region, 600);
+  };
+
+  const open = (place: Place) => {
+    if (place.groupId) router.push(`/discover/group/${place.groupId}` as never);
+    else if (place.href) void Linking.openURL(place.href);
+  };
 
   return (
-    <View style={{ marginTop: space.xl }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <SectionTitle accent={color.green} style={{ marginBottom: 0 }}>
-          Dallas, in motion
-        </SectionTitle>
-        <PressCard
-          haptic="light"
+    <View style={{ marginHorizontal: -gutter }}>
+      <View style={{ height: 320, overflow: "hidden" }}>
+        <PlaceMap ref={map} style={{ flex: 1 }} places={shown} selectedId={selectedId} onSelect={pick} region={regionNear(places, me)} movable={false} />
+        {/* The map melts into the page rather than sitting in a box. */}
+        <LinearGradient pointerEvents="none" colors={[color.bg, tint(color.bg, 0)]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 44 }} />
+        <LinearGradient pointerEvents="none" colors={[tint(color.bg, 0), color.bg]} style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 90 }} />
+        <Pressable
           onPress={() => router.push("/discover/map" as never)}
-          style={{
-            paddingVertical: space.xs,
-            paddingHorizontal: space.md,
-            shadowOpacity: 0,
-            elevation: 0,
-          }}
+          accessibilityRole="button"
+          accessibilityLabel="Open the full map"
+          hitSlop={8}
+          style={({ pressed }) => [{ position: "absolute", right: gutter, top: space.lg, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(15,14,12,0.8)", alignItems: "center", justifyContent: "center" }, pressed && { opacity: 0.6 }]}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <Ionicons name="map-outline" size={14} color={color.green} />
-            <Txt variant="small" c={color.green}>
-              Map
-            </Txt>
-          </View>
-        </PressCard>
+          <Ionicons name="expand-outline" size={19} color={color.text} />
+        </Pressable>
       </View>
-      <Txt variant="small" c={color.textFaint} style={{ marginTop: -space.sm, marginBottom: space.md }}>
-        Real, verified groups — not affiliated with Kinextion.
-      </Txt>
 
-      {Object.entries(byCategory).map(([category, items]) => {
-        const meta = CATEGORY_META[category] ?? CATEGORY_META.other;
-        return (
-          <View key={category} style={{ marginBottom: space.lg }}>
-            <View style={{ marginBottom: space.sm }}>
-              <Label c={meta.accent}>{meta.label}</Label>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: space.md, paddingRight: space.xl }}
-            >
-              {items.map((group) => (
-                <PressCard
-                  key={group.id}
-                  accent={meta.accent}
-                  onPress={() => router.push(`/discover/group/${group.id}` as never)}
-                  style={{ width: 200, padding: space.lg }}
-                >
-                  <View
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: radius.md,
-                      backgroundColor: tint(meta.accent, 0.14),
-                      alignItems: "center",
-                      justifyContent: "center",
-                      marginBottom: space.md,
-                    }}
-                  >
-                    <Ionicons name={meta.icon} size={20} color={meta.accent} />
-                  </View>
-                  <Txt variant="bodyStrong" numberOfLines={2}>
-                    {group.name}
-                  </Txt>
-                  <Txt variant="small" c={color.textMuted} numberOfLines={1} style={{ marginTop: 4 }}>
-                    {group.isFree ? "Free" : "Studio"}
-                    {group.distanceKm !== null ? ` · ${group.distanceKm} km away` : ""}
-                  </Txt>
-                </PressCard>
-              ))}
-            </ScrollView>
-          </View>
-        );
-      })}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: space.sm }}>
+        <Chip label="Everything" selected={kind === null} onPress={() => filter(null)} />
+        {kinds.map((k) => (
+          <Chip key={k} label={PLACE_KINDS[k].label} icon={PLACE_KINDS[k].icon} accent={PLACE_KINDS[k].accent} selected={kind === k} onPress={() => filter(k)} />
+        ))}
+      </ScrollView>
+
+      <FlatList
+        ref={cards}
+        horizontal
+        data={shown}
+        keyExtractor={(p) => p.id}
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={step}
+        decelerationRate="fast"
+        getItemLayout={(_d, index) => ({ length: step, offset: step * index, index })}
+        contentContainerStyle={{ paddingHorizontal: gutter, gap: GAP, paddingTop: space.lg }}
+        onMomentumScrollEnd={(e) => {
+          const place = shown[Math.max(0, Math.min(shown.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)))];
+          if (!place || place.id === selectedId) return;
+          setSelectedId(place.id);
+          goTo(place);
+        }}
+        renderItem={({ item }) => <PlaceCard place={item} width={cardWidth} selected={item.id === selectedId} distance={distanceWords(me, item)} onPress={() => open(item)} />}
+      />
+      <Txt variant="small" c={color.textFaint} style={{ paddingHorizontal: gutter, marginTop: space.md }}>
+        Independent places, checked by us. Not run by Kinextion.
+      </Txt>
     </View>
+  );
+}
+
+function PlaceCard({ place, width, selected, distance, onPress }: { place: Place; width: number; selected: boolean; distance: string | null; onPress: () => void }) {
+  const meta = PLACE_KINDS[place.kind];
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[place.featured ? (place.featured.sponsor ? "Sponsored" : "Featured") : null, place.name, place.featured?.line ?? place.note, place.free ? "Free" : "Paid", distance].filter(Boolean).join(". ")}
+      style={({ pressed }) => [
+        { width, minHeight: 132, padding: space.lg, borderRadius: radius.lg, overflow: "hidden", backgroundColor: color.surface, borderWidth: 1, borderColor: selected || place.featured ? tint(meta.accent, 0.7) : "transparent" },
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <LinearGradient pointerEvents="none" colors={[tint(meta.accent, place.featured ? 0.42 : 0.26), tint(meta.accent, 0)]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+      {place.featured ? (
+        <View style={{ flexDirection: "row", alignSelf: "flex-start", alignItems: "center", gap: 4, marginBottom: space.sm, paddingVertical: 3, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: tint(meta.accent, 0.25) }}>
+          <Ionicons name="star" size={11} color={meta.accent} />
+          <Txt variant="small" c={color.text}>
+            {place.featured.sponsor ? "Sponsored" : "Featured"}
+          </Txt>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Ionicons name={meta.icon} size={13} color={meta.accent} />
+        <Txt variant="small" c={color.textMuted} style={{ flex: 1 }}>
+          {[place.free ? "Free" : "Paid", distance].filter(Boolean).join(" · ")}
+        </Txt>
+        {place.href ? <Ionicons name="open-outline" size={14} color={color.textFaint} /> : null}
+      </View>
+      <Txt variant="heading" numberOfLines={2} style={{ marginTop: space.sm }}>
+        {place.name}
+      </Txt>
+      <Txt variant="small" c={color.textMuted} numberOfLines={2} style={{ marginTop: 4 }}>
+        {place.featured?.line ?? place.note}
+      </Txt>
+    </Pressable>
   );
 }

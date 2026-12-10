@@ -15,6 +15,7 @@
  * prompts. The "Get a nudge at the right moment" card on Today does.
  */
 
+import { trackUsage } from "../lib/usage-stats";
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useRouter } from "expo-router";
@@ -95,6 +96,7 @@ export function HabitReminderSync() {
       response: Notifications.NotificationResponse | null,
     ) => {
       if (!response) return;
+      trackUsage("notification_open", { props: { kind: String(response.notification.request.content.data?.kind ?? "other").slice(0, 40) } });
       const data = response.notification.request.content.data as {
         kind?: string;
         habitId?: string | null;

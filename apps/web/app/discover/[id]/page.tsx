@@ -10,14 +10,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { discoverSeed, loadDiscoverResponse } from "@/lib/community-api";
+import { AppShell } from "@/components/navigation/AppShell";
 import { ResponsePlayer, formatDuration } from "@/components/community/ResponsePlayer";
 
 export const dynamic = "force-dynamic";
 
+const BACK = { href: "/discover", label: "Discover" };
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const { data } = await loadDiscoverResponse(id, discoverSeed());
-  return { title: data ? `${data.topic.text} — Kinextion` : "Conversation — Kinextion" };
+  return { title: data ? `${data.topic.text} · Kinextion` : "Conversation · Kinextion" };
 }
 
 export default async function DiscoverResponsePage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,24 +32,15 @@ export default async function DiscoverResponsePage({ params }: { params: Promise
 
   if (!data) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-950 px-6 text-slate-300">
-        <p>This conversation is unavailable right now.</p>
-      </main>
+      <AppShell width="reading" back={BACK}>
+        <p className="py-16 text-center text-white/75">This conversation is unavailable right now.</p>
+      </AppShell>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-white/10">
-        <div className="mx-auto flex h-14 max-w-4xl items-center px-6">
-          <Link href="/discover" className="text-sm text-slate-300 hover:text-white">
-            ← Discover
-          </Link>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-4xl px-6 py-10">
-        <p className="text-sm text-slate-400">
+    <AppShell width="reading" back={BACK}>
+        <p className="text-sm text-white/55">
           {data.community.name} · asked this week
         </p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{data.topic.text}</h1>
@@ -59,13 +53,13 @@ export default async function DiscoverResponsePage({ params }: { params: Promise
           />
         </div>
 
-        <p className="mt-4 text-sm text-slate-300">
+        <p className="mt-4 text-sm text-white/75">
           {data.item.speaker.displayName ?? "A member"} · {formatDuration(data.item.durationSec)}
         </p>
 
         {data.next.length > 0 ? (
           <section className="mt-12">
-            <h2 className="text-sm font-semibold uppercase tracking-widest text-slate-400">
+            <h2 className="text-sm font-semibold uppercase tracking-widest text-white/55">
               More voices on this question
             </h2>
             <ul className="mt-4 divide-y divide-white/10 border-y border-white/10">
@@ -76,7 +70,7 @@ export default async function DiscoverResponsePage({ params }: { params: Promise
                     className="flex items-center justify-between gap-4 py-3 hover:text-white"
                   >
                     <span>{item.speaker.displayName ?? "A member"}</span>
-                    <span className="text-sm tabular-nums text-slate-400">
+                    <span className="text-sm tabular-nums text-white/55">
                       {formatDuration(item.durationSec)}
                     </span>
                   </Link>
@@ -85,7 +79,6 @@ export default async function DiscoverResponsePage({ params }: { params: Promise
             </ul>
           </section>
         ) : null}
-      </div>
-    </main>
+    </AppShell>
   );
 }

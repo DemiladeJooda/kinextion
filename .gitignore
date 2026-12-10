@@ -57,3 +57,5 @@ node_modules/
 dist/
 .next/
 .turbo/
+# Screenshots from other apps: copyrighted, for private study only.
+docs/competitor-images/

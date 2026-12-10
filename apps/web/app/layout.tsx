@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
+import { clerkAppearance, clerkWords } from "@/lib/clerk-appearance";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Kinextion — Your System for Becoming",
+  title: "Kinextion: Your System for Becoming",
   description:
     "Kinextion is a personal growth operating system that helps you achieve complete wellness through AI-powered guidance and behavioral systems. Consistency, not motivation.",
   keywords: [
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
     "consistency",
   ],
   openGraph: {
-    title: "Kinextion — Your System for Becoming",
+    title: "Kinextion: Your System for Becoming",
     description:
       "AI-powered wellness that adapts to your life. Build consistency across body, mind, emotion, and spirit.",
     type: "website",
@@ -24,14 +25,14 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Kinextion — Your System for Becoming",
+    title: "Kinextion: Your System for Becoming",
     description:
       "AI-powered wellness that adapts to your life. Build consistency across body, mind, emotion, and spirit.",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F5FBFA",
+  themeColor: "#070B14",
   width: "device-width",
   initialScale: 1,
 };
@@ -42,7 +43,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <ClerkProvider>
+    <ClerkProvider appearance={clerkAppearance} localization={clerkWords}>
       <html lang="en">
         <body>{children}</body>
       </html>
