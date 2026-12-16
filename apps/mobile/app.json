@@ -217,7 +217,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "Kinextion reads your daily steps, workout minutes and sleep minutes, so it can tick off habits you link to them and your guides can take them into account. It only reads, never writes, and never uses them for ads.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "Kinextion only reads from Apple Health. It does not add to or change your health data, and it will not ask to.",
           "background": false
         }
       ],
